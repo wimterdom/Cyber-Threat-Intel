@@ -31,6 +31,9 @@ CVE_RE = re.compile(r"CVE-\d{4}-\d{4,7}")
 log = lambda *a: print(*a, file=sys.stderr, flush=True)
 
 
+BROWSER_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+
+
 def get(url, timeout=40, headers=None):
     req = urllib.request.Request(url, headers={"User-Agent": UA, **(headers or {})})
     with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -242,8 +245,26 @@ def parse_date(s):
     return m.group(1) if m else ""
 
 
+_BAD_XML = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
+_BARE_AMP = re.compile(r"&(?!(?:[A-Za-z][A-Za-z0-9]{1,31}|#[0-9]{1,7}|#x[0-9A-Fa-f]{1,6});)")
+
+
 def parse_feed(raw):
-    root = ET.fromstring(raw)
+    head = raw[:600].lstrip().lower()
+    if head.startswith(b"<!doctype html") or head.startswith(b"<html"):
+        raise ValueError("回傳的是 HTML 網頁而非 RSS/Atom（feed 網址可能已失效或被轉址）")
+    try:
+        root = ET.fromstring(raw)
+    except ET.ParseError:
+        # 容錯：移除 XML 不允許的控制字元、把未跳脫的 & 改成 &amp;、補上常見 HTML 實體
+        txt = raw.decode("utf-8", "replace")
+        txt = _BAD_XML.sub("", txt)
+        txt = _BARE_AMP.sub("&amp;", txt)
+        for ent, ch in (("&nbsp;", "&#160;"), ("&ndash;", "&#8211;"), ("&mdash;", "&#8212;"), ("&rsquo;", "&#8217;"),
+                        ("&lsquo;", "&#8216;"), ("&rdquo;", "&#8221;"), ("&ldquo;", "&#8220;"), ("&hellip;", "&#8230;"),
+                        ("&copy;", "&#169;"), ("&reg;", "&#174;"), ("&trade;", "&#8482;")):
+            txt = txt.replace(ent, ch)
+        root = ET.fromstring(txt.encode("utf-8"))
     items = []
     for el in root.iter():
         tag = el.tag.split("}")[-1]
@@ -275,7 +296,17 @@ def fetch_feeds(kind, feeds, existing, status):
         pass
     for fd in feeds:
         try:
-            items = parse_feed(get(fd["url"], timeout=30))
+            items, err = None, None
+            for u in [fd["url"], *fd.get("fallback", [])]:  # 主網址失敗時依序嘗試備援網址
+                try:
+                    items = parse_feed(get(u, timeout=30, headers={"User-Agent": BROWSER_UA, "Accept": "application/rss+xml, application/atom+xml, application/xml;q=0.9, */*;q=0.5"}))
+                    break
+                except Exception as e:
+                    err = f"{u}：{e}"
+            if items is None:
+                raise RuntimeError(err)
+            if fd.get("max"):
+                items = items[: fd["max"]]
             kw = fd.get("keywords")
             n = 0
             for it in items:
@@ -305,7 +336,6 @@ def fetch_feeds(kind, feeds, existing, status):
 
 # ---------------------------------------------------------------- ICSDA 資安日報與台灣事件時間軸
 ICSDA = "https://icsda.org.tw"
-BROWSER_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 DAILY_KEEP_DAYS = 120
 
 
