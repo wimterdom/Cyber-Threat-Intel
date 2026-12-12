@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>資安情資中心</title>
+<meta name="claude:search" content="資安情資網站：可搜尋與瀏覽 CISA KEV 已遭利用漏洞、CVE 詳細資料、研究員角度的漏洞技術分析報告、國內外資安新聞、CTI 威脅情資報告與 MITRE ATT&CK 威脅組織。鈷藍標題列搭配白色與深色主題，可切換日夜模式。類似漏洞資料庫與威脅情資入口網站。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@400&display=swap">
+<link rel="stylesheet" href="assets/style.css">
+<script>try{const t=localStorage.getItem('ci-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<header class="top">
+  <div class="bar">
+    <a class="brand" href="#overview"><svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><path d="M16 2 4 7v8c0 7.5 5.1 13.4 12 15 6.9-1.6 12-7.5 12-15V7z" fill="currentColor" opacity=".18"/><path d="M16 2 4 7v8c0 7.5 5.1 13.4 12 15 6.9-1.6 12-7.5 12-15V7z" fill="none" stroke="currentColor" stroke-width="2"/><path d="m11 16 3.5 3.5L21.5 12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span>資安情資中心</span></a>
+    <form class="search" id="gform" role="search"><input id="q" type="search" placeholder="搜尋 CVE、廠商、產品、新聞、威脅組織…" autocomplete="off" aria-label="全站搜尋"></form>
+    <button id="theme" class="theme" type="button" aria-label="切換日間／夜間模式"><svg class="sun" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="currentColor"/><g stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 1.5v2.5M12 20v2.5M1.5 12H4M20 12h2.5M4.6 4.6l1.8 1.8M17.6 17.6l1.8 1.8M4.6 19.4l1.8-1.8M17.6 6.4l1.8-1.8"/></g></svg><svg class="moon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z" fill="currentColor"/></svg><span id="tlabel">夜間</span></button>
+  </div>
+  <nav class="tabs scroll" id="tabs">
+    <a href="#overview" data-v="overview">總覽</a>
+    <a href="#cves" data-v="cves">漏洞資料庫</a>
+    <a href="#writeups" data-v="writeups">技術分析報告</a>
+    <a href="#news" data-v="news">資安新聞</a>
+    <a href="#cti" data-v="cti">CTI 報告</a>
+    <a href="#actors" data-v="actors">威脅組織</a>
+    <a href="#about" data-v="about">資料來源</a>
+  </nav>
+</header>
+
+<main id="main">
+  <section id="loading" class="band"><p class="muted" id="ltext">正在載入情資資料…</p><div class="prog"><i id="lbar"></i></div></section>
+
+  <section class="view" id="v-overview" hidden>
+    <div class="hero band">
+      <div class="hero-txt">
+        <h1 id="h-title">已遭利用漏洞持續增加</h1>
+        <p id="h-sub" class="lead"></p>
+        <div class="kpis" id="kpis"></div>
+      </div>
+      <figure class="chart" aria-labelledby="ch-cap">
+        <figcaption id="ch-cap">CISA KEV 每月新增遭利用漏洞數</figcaption>
+        <svg id="trend" role="img" aria-label="每月新增遭利用漏洞數長條圖"></svg>
+      </figure>
+    </div>
+    <div class="band grid3">
+      <section><h2>最新列入 KEV</h2><ol class="list" id="o-kev"></ol><a class="more" href="#cves">查看全部漏洞 →</a></section>
+      <section><h2>最新資安新聞</h2><ol class="list" id="o-news"></ol><a class="more" href="#news">更多新聞 →</a></section>
+      <section><h2>遭利用最多的廠商</h2><div id="o-vendors" class="hbars"></div></section>
+    </div>
+    <div class="band alt">
+      <h2>研究員技術分析報告</h2>
+      <p class="muted">攻擊手法、漏洞原理、利用方式與程式碼分析；其餘漏洞依 CWE 類型提供自動分析。</p>
+      <div class="cards" id="o-writeups"></div>
+    </div>
+    <div class="band grid2">
+      <section><h2>最新 CTI 報告</h2><ol class="list" id="o-cti"></ol><a class="more" href="#cti">更多報告 →</a></section>
+      <section><h2>最常見的弱點類型（CWE）</h2><div id="o-cwe" class="hbars"></div></section>
+    </div>
+  </section>
+
+  <section class="view band" id="v-cves" hidden>
+    <div class="vhead"><h1>漏洞資料庫</h1><p class="muted" id="c-count"></p></div>
+    <div class="filters">
+      <input id="c-q" type="search" placeholder="CVE 編號、廠商、產品、關鍵字" aria-label="搜尋漏洞">
+      <select id="c-sev" aria-label="嚴重度"><option value="">全部嚴重度</option><option value="CRITICAL">Critical</option><option value="HIGH">High</option><option value="MEDIUM">Medium</option><option value="LOW">Low</option></select>
+      <select id="c-year" aria-label="年份"><option value="">全部年份</option></select>
+      <select id="c-src" aria-label="來源"><option value="">全部來源</option><option value="kev">CISA KEV（已遭利用）</option><option value="ransom">勒索軟體已利用</option><option value="wu">有研究員報告</option><option value="nvd">NVD 新發布</option></select>
+      <select id="c-sort" aria-label="排序"><option value="date">依加入日期</option><option value="score">依 CVSS 分數</option><option value="id">依 CVE 編號</option></select>
+    </div>
+    <div class="tablewrap"><table class="stack" id="c-table"><thead><tr><th>CVE</th><th>廠商／產品</th><th>漏洞名稱</th><th>CVSS</th><th>加入／發布</th></tr></thead><tbody></tbody></table></div>
+    <div class="pager" id="c-pager"></div>
+  </section>
+
+  <section class="view band" id="v-writeups" hidden>
+    <div class="vhead"><h1>技術分析報告</h1><p class="muted">以資安研究員角度撰寫：攻擊手法、漏洞原理、利用方式、程式碼分析、偵測與緩解。</p></div>
+    <div class="filters"><input id="w-q" type="search" placeholder="搜尋報告" aria-label="搜尋報告"><select id="w-tag" aria-label="標籤"><option value="">全部類型</option></select></div>
+    <div class="cards" id="w-list"></div>
+  </section>
+
+  <section class="view band" id="v-news" hidden>
+    <div class="vhead"><h1>資安新聞</h1><p class="muted" id="n-count"></p></div>
+    <div class="filters">
+      <input id="n-q" type="search" placeholder="搜尋新聞" aria-label="搜尋新聞">
+      <select id="n-region" aria-label="地區"><option value="">國內外</option><option value="台灣">台灣</option><option value="國際">國際</option></select>
+      <select id="n-auth" aria-label="來源類型"><option value="">全部來源</option><option value="1">權威機構</option><option value="0">非權威來源</option></select>
+      <select id="n-year" aria-label="年份"><option value="">全部年份</option></select>
+    </div>
+    <ol class="feed" id="n-list"></ol>
+    <div class="pager" id="n-pager"></div>
+  </section>
+
+  <section class="view band" id="v-cti" hidden>
+    <div class="vhead"><h1>CTI 威脅情資報告</h1><p class="muted" id="t-count"></p></div>
+    <div class="filters">
+      <input id="t-q" type="search" placeholder="搜尋報告、組織、CVE" aria-label="搜尋 CTI 報告">
+      <select id="t-src" aria-label="發布單位"><option value="">全部發布單位</option></select>
+      <select id="t-year" aria-label="年份"><option value="">全部年份</option></select>
+    </div>
+    <ol class="feed" id="t-list"></ol>
+    <div class="pager" id="t-pager"></div>
+  </section>
+
+  <section class="view band" id="v-actors" hidden>
+    <div class="vhead"><h1>威脅組織</h1><p class="muted">資料來源：MITRE ATT&amp;CK Enterprise（官方 STIX 資料）。點選組織查看技術與惡意程式。</p></div>
+    <div class="filters"><input id="a-q" type="search" placeholder="名稱、別名（如 APT41、Lazarus、Volt Typhoon）、技術編號" aria-label="搜尋威脅組織"></div>
+    <div class="actors" id="a-list"></div>
+  </section>
+
+  <section class="view band" id="v-about" hidden>
+    <div class="vhead"><h1>資料來源與更新</h1><p class="muted" id="ab-upd"></p></div>
+    <div class="grid2">
+      <section class="prose">
+        <h2>收錄範圍</h2>
+        <ul>
+          <li><b>漏洞</b>：CISA Known Exploited Vulnerabilities（2021 年起所有已遭利用漏洞）＋ NVD 每日新發布 Critical 漏洞，並以 CVE.org 官方記錄補齊 CVSS、CWE 與參考連結。</li>
+          <li><b>技術分析報告</b>：重大漏洞由研究員角度撰寫；其餘漏洞依 CWE 類型自動產生分析並清楚標示。若設定 API 金鑰，每日自動為新增 KEV 漏洞撰寫 AI 輔助報告（標示「AI 輔助、未經人工審閱」）。</li>
+          <li><b>新聞</b>：CISA、TWCERT/CC、NCSC、JPCERT/CC、MSRC 等權威機構；iThome、The Hacker News、BleepingComputer 等媒體標示為「非權威來源」。</li>
+          <li><b>CTI 報告</b>：Mandiant、Unit 42、Talos、Microsoft、Check Point、ESET、Kaspersky、Trend Micro 研究單位與政府聯合通報。</li>
+          <li><b>威脅組織</b>：MITRE ATT&amp;CK Groups。</li>
+        </ul>
+        <h2>更新排程</h2>
+        <p>GitHub Actions 每日台北時間 00:00 執行更新腳本，抓取最新資料並重新部署網站。</p>
+      </section>
+      <section><h2>最近一次來源抓取狀態</h2><div class="tablewrap"><table id="ab-feeds"><thead><tr><th>來源</th><th>狀態</th><th>新增</th></tr></thead><tbody></tbody></table></div></section>
+    </div>
+  </section>
+
+  <section class="view band" id="v-detail" hidden><div id="detail"></div></section>
+</main>
+
+<div class="modal" id="modal" hidden><div class="mbox" role="dialog" aria-modal="true" aria-labelledby="m-title"><button class="mclose" id="mclose" type="button" aria-label="關閉">×</button><div id="mbody"></div></div></div>
+
+<footer class="foot band"><p>資料來源：CISA KEV、CVE.org、NVD、MITRE ATT&amp;CK、各國 CERT 與資安研究單位。技術分析僅供防禦與研究用途。<span id="f-upd"></span></p></footer>
+
+<script src="assets/cwe.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>

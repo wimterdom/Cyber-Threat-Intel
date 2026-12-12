@@ -1,0 +1,26 @@
+{
+  "_comment": "每日更新時會抓取的 RSS/Atom 來源。authority=true 代表官方/權威機構或資安廠商研究單位；false 會在網站標示「非權威來源」。抓取失敗的來源會記錄在 data/meta.json 並顯示於網站『來源狀態』。可自行增刪。",
+  "news": [
+    {"name": "CISA Cybersecurity Advisories", "url": "https://www.cisa.gov/cybersecurity-advisories/all.xml", "authority": true, "region": "國際", "org": "CISA (美國)"},
+    {"name": "CISA News", "url": "https://www.cisa.gov/news.xml", "authority": true, "region": "國際", "org": "CISA (美國)"},
+    {"name": "TWCERT/CC 資安新聞", "url": "https://www.twcert.org.tw/tw/rss-104-1.xml", "authority": true, "region": "台灣", "org": "TWCERT/CC"},
+    {"name": "TWCERT/CC 漏洞公告", "url": "https://www.twcert.org.tw/tw/rss-132-1.xml", "authority": true, "region": "台灣", "org": "TWCERT/CC"},
+    {"name": "NCSC UK", "url": "https://www.ncsc.gov.uk/api/1/services/v1/all-rss-feed.xml", "authority": true, "region": "國際", "org": "NCSC (英國)"},
+    {"name": "JPCERT/CC", "url": "https://www.jpcert.or.jp/english/rss/jpcert-en.rdf", "authority": true, "region": "國際", "org": "JPCERT/CC (日本)"},
+    {"name": "Microsoft MSRC Blog", "url": "https://msrc.microsoft.com/blog/feed", "authority": true, "region": "國際", "org": "Microsoft MSRC"},
+    {"name": "iThome 資安", "url": "https://www.ithome.com.tw/rss", "authority": false, "region": "台灣", "org": "iThome", "keywords": ["資安", "漏洞", "攻擊", "駭客", "勒索", "CVE", "惡意", "釣魚", "外洩", "後門", "APT"]},
+    {"name": "The Hacker News", "url": "https://feeds.feedburner.com/TheHackersNews", "authority": false, "region": "國際", "org": "The Hacker News"},
+    {"name": "BleepingComputer", "url": "https://www.bleepingcomputer.com/feed/", "authority": false, "region": "國際", "org": "BleepingComputer"},
+    {"name": "SecurityWeek", "url": "https://www.securityweek.com/feed/", "authority": false, "region": "國際", "org": "SecurityWeek"}
+  ],
+  "cti": [
+    {"name": "Palo Alto Unit 42", "url": "https://unit42.paloaltonetworks.com/feed/", "authority": true, "org": "Unit 42"},
+    {"name": "Cisco Talos", "url": "https://blog.talosintelligence.com/rss/", "authority": true, "org": "Cisco Talos"},
+    {"name": "Google Threat Intelligence (Mandiant)", "url": "https://cloud.google.com/blog/topics/threat-intelligence/rss/", "authority": true, "org": "Google / Mandiant"},
+    {"name": "Microsoft Threat Intelligence", "url": "https://www.microsoft.com/en-us/security/blog/topic/threat-intelligence/feed/", "authority": true, "org": "Microsoft"},
+    {"name": "Check Point Research", "url": "https://research.checkpoint.com/feed/", "authority": true, "org": "Check Point"},
+    {"name": "ESET WeLiveSecurity", "url": "https://www.welivesecurity.com/en/rss/feed/", "authority": true, "org": "ESET"},
+    {"name": "Kaspersky Securelist", "url": "https://securelist.com/feed/", "authority": true, "org": "Kaspersky GReAT"},
+    {"name": "Trend Micro Research", "url": "https://www.trendmicro.com/en_us/research.rss.xml", "authority": true, "org": "Trend Micro"}
+  ]
+}
