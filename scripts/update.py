@@ -335,6 +335,8 @@ def parse_daily_post(html_text):
         mo = re.search(r"一句話[：:]\s*(.+?)(?:📰|📌|🔍|$)", text)
         if mo:
             one = mo.group(1).strip()[:300]
+            if one.startswith("請參閱"):
+                one = ""
         summ = ""
         ms = re.search(r"事件摘要\s*(.+?)(?:🔍|💬|🎯|🛡|📝|詳細內容|小編觀點|$)", text)
         if ms:

@@ -411,7 +411,7 @@ function renderTimeline() {
   const ysel = $('#tl-year');
   if (!ysel.options.length) ysel.innerHTML = ys.map(y => `<option>${esc(y.year)}</option>`).join('');
   if (!$('#tl-sec').dataset.f) { $('#tl-sec').innerHTML += Object.entries(T.sectors || {}).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join(''); $('#tl-sec').dataset.f = 1; }
-  if (!ys.length) { el.innerHTML = '<p class="empty">台灣資安事件時間軸會在每日早上 7:00 排程執行時從 ICSDA 匯入；首次部署後，手動執行一次 GitHub Actions 即可看到完整資料。</p>'; $('#tl-kpi').innerHTML = ''; $('#tl-chart').innerHTML = ''; return; }
+  if (!ys.length) { el.innerHTML = '<p class="empty">台灣資安事件時間軸會在每日早上 7:00 排程執行時從 ICSDA 匯入；首次部署後，手動執行一次 GitHub Actions 即可看到完整資料。在那之前可先到 <a href="https://icsda.org.tw/tw-incidents-2026/" target="_blank" rel="noopener">ICSDA 原始頁面</a> 查看。</p>'; $('#tl-kpi').innerHTML = ''; $('#tl-chart').innerHTML = ''; return; }
   const Y = ys.find(y => String(y.year) === ysel.value) || ys[0];
   const q = $('#tl-q').value.trim().toLowerCase(), st = $('#tl-st').value, sc = $('#tl-sec').value;
   const all = Y.events.slice().sort((a, b) => String(b.d).localeCompare(String(a.d)));
