@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>資安情資中心</title>
-<meta name="claude:search" content="資安情資網站：可搜尋與瀏覽 CISA KEV 已遭利用漏洞、CVE 詳細資料、研究員角度的漏洞技術分析報告、國內外資安新聞、CTI 威脅情資報告與 MITRE ATT&CK 威脅組織。鈷藍標題列搭配白色與深色主題，可切換日夜模式。類似漏洞資料庫與威脅情資入口網站。">
+<meta name="claude:search" content="資安情資網站：可搜尋與瀏覽 CISA KEV 已遭利用漏洞、CVE 詳細資料、研究員角度的漏洞技術分析報告、每日資安日報、台灣資安事件時間軸、國內外資安新聞、CTI 威脅情資報告與 MITRE ATT&CK 威脅組織。鈷藍標題列搭配白色與深色主題，可切換日夜模式。類似漏洞資料庫與威脅情資入口網站。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@400&display=swap">
@@ -22,6 +22,8 @@
     <a href="#overview" data-v="overview">總覽</a>
     <a href="#cves" data-v="cves">漏洞資料庫</a>
     <a href="#writeups" data-v="writeups">技術分析報告</a>
+    <a href="#daily" data-v="daily">每日資安日報</a>
+    <a href="#timeline" data-v="timeline">台灣資安事件</a>
     <a href="#news" data-v="news">資安新聞</a>
     <a href="#cti" data-v="cti">CTI 報告</a>
     <a href="#actors" data-v="actors">威脅組織</a>
@@ -54,7 +56,8 @@
       <p class="muted">攻擊手法、漏洞原理、利用方式與程式碼分析；其餘漏洞依 CWE 類型提供自動分析。</p>
       <div class="cards" id="o-writeups"></div>
     </div>
-    <div class="band grid2">
+    <div class="band grid3">
+      <section><h2>今日資安日報</h2><ol class="list" id="o-daily"></ol><a class="more" href="#daily">完整日報 →</a></section>
       <section><h2>最新 CTI 報告</h2><ol class="list" id="o-cti"></ol><a class="more" href="#cti">更多報告 →</a></section>
       <section><h2>最常見的弱點類型（CWE）</h2><div id="o-cwe" class="hbars"></div></section>
     </div>
@@ -74,9 +77,28 @@
   </section>
 
   <section class="view band" id="v-writeups" hidden>
-    <div class="vhead"><h1>技術分析報告</h1><p class="muted">以資安研究員角度撰寫：攻擊手法、漏洞原理、利用方式、程式碼分析、偵測與緩解。</p></div>
+    <div class="vhead"><h1>技術分析報告</h1><p class="muted">從底層機制與程式碼分析漏洞為什麼會發生、如何被觸發與利用、修補改了什麼。</p></div>
     <div class="filters"><input id="w-q" type="search" placeholder="搜尋報告" aria-label="搜尋報告"><select id="w-tag" aria-label="標籤"><option value="">全部類型</option></select></div>
     <div class="cards" id="w-list"></div>
+  </section>
+
+  <section class="view band" id="v-daily" hidden>
+    <div class="vhead"><h1>每日資安日報</h1><p class="muted">每日早上 7:00 匯入 ICSDA 資安漏洞與個資外洩日報的焦點新聞，附原始新聞來源。</p></div>
+    <div class="filters"><select id="d-risk" aria-label="風險等級"><option value="">全部風險等級</option><option value="高危">高危</option><option value="中危">中危</option><option value="低危">低危</option></select></div>
+    <div class="dwrap"><nav class="dates" id="d-dates" aria-label="日報日期"></nav><div id="d-body"></div></div>
+  </section>
+
+  <section class="view band" id="v-timeline" hidden>
+    <div class="vhead"><h1>台灣資安事件時間軸</h1><p class="muted">國內企業與機關遭駭、勒索與資料外洩事件，依揭露日期排列。</p></div>
+    <div class="kpis kpis4" id="tl-kpi"></div>
+    <div class="mchart" id="tl-chart" aria-label="每月事件數"></div>
+    <div class="filters">
+      <input id="tl-q" type="search" placeholder="搜尋組織或事件內容" aria-label="搜尋事件">
+      <select id="tl-year" aria-label="年度"></select>
+      <select id="tl-st" aria-label="狀態"><option value="">全部狀態</option><option value="confirmed">已確認</option><option value="investigating">調查中</option><option value="claimed">駭客宣稱</option><option value="cleared">未發現外洩</option></select>
+      <select id="tl-sec" aria-label="產業"><option value="">全部產業</option></select>
+    </div>
+    <div id="tl-body"></div>
   </section>
 
   <section class="view band" id="v-news" hidden>
@@ -115,13 +137,15 @@
         <h2>收錄範圍</h2>
         <ul>
           <li><b>漏洞</b>：CISA Known Exploited Vulnerabilities（2021 年起所有已遭利用漏洞）＋ NVD 每日新發布 Critical 漏洞，並以 CVE.org 官方記錄補齊 CVSS、CWE 與參考連結。</li>
-          <li><b>技術分析報告</b>：重大漏洞由研究員角度撰寫；其餘漏洞依 CWE 類型自動產生分析並清楚標示。若設定 API 金鑰，每日自動為新增 KEV 漏洞撰寫 AI 輔助報告（標示「AI 輔助、未經人工審閱」）。</li>
+          <li><b>漏洞資料庫</b>：每個漏洞的簡介、嚴重程度（CVSS 向量解讀、CISA SSVC）、影響產品與版本、官方修補狀態、偵測與緩解。</li>
+          <li><b>技術分析報告</b>：從底層與程式碼分析漏洞原理；尚無專屬報告的漏洞依 CWE 類型提供原理說明並清楚標示。</li>
+          <li><b>每日資安日報、台灣資安事件時間軸</b>：每日匯入 ICSDA（icsda.org.tw）整理的內容，並保留原始新聞與公開資訊觀測站連結。</li>
           <li><b>新聞</b>：CISA、TWCERT/CC、NCSC、JPCERT/CC、MSRC 等權威機構；iThome、The Hacker News、BleepingComputer 等媒體標示為「非權威來源」。</li>
           <li><b>CTI 報告</b>：Mandiant、Unit 42、Talos、Microsoft、Check Point、ESET、Kaspersky、Trend Micro 研究單位與政府聯合通報。</li>
           <li><b>威脅組織</b>：MITRE ATT&amp;CK Groups。</li>
         </ul>
         <h2>更新排程</h2>
-        <p>GitHub Actions 每日台北時間 00:00 執行更新腳本，抓取最新資料並重新部署網站。</p>
+        <p>GitHub Actions 每日台北時間早上 7:00 執行更新腳本（配合 ICSDA 更新時間），抓取最新資料並重新部署網站。</p>
       </section>
       <section><h2>最近一次來源抓取狀態</h2><div class="tablewrap"><table id="ab-feeds"><thead><tr><th>來源</th><th>狀態</th><th>新增</th></tr></thead><tbody></tbody></table></div></section>
     </div>

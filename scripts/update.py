@@ -60,6 +60,39 @@ def pick_cvss(metrics):
     return None
 
 
+def summarize_affected(affected):
+    """把 CVE 5 的 affected 結構整理成易讀的版本範圍字串。"""
+    out = []
+    for a in affected[:6]:
+        vend, prod = a.get("vendor", ""), a.get("product", "")
+        if vend == "n/a":
+            vend = ""
+        if prod == "n/a":
+            prod = ""
+        bad, fixed = [], []
+        for v in a.get("versions", [])[:40]:
+            if v.get("versionType") == "git":
+                continue
+            ver = str(v.get("version", "")).strip()
+            lt, le = v.get("lessThan"), v.get("lessThanOrEqual")
+            if ver in ("0", "*", "n/a", "unspecified"):
+                ver = ""
+            if lt and lt != "*":
+                txt = f"{ver} ≤ 版本 < {lt}" if ver else f"< {lt}"
+            elif le and le != "*":
+                txt = f"{ver} ≤ 版本 ≤ {le}" if ver else f"≤ {le}"
+            else:
+                txt = ver or "所有版本"
+            (fixed if v.get("status") == "unaffected" else bad).append(txt)
+        if not bad and a.get("defaultStatus") == "affected":
+            bad.append("所有版本")
+        if not bad and not fixed:
+            continue
+        out.append({"vendor": vend, "product": prod, "v": bad[:12], "fixed": fixed[:6],
+                    "plat": a.get("platforms", [])[:6]})
+    return out
+
+
 def fetch_cve_record(cid):
     y, n = cid.split("-")[1], int(cid.split("-")[2])
     try:
@@ -83,6 +116,9 @@ def fetch_cve_record(cid):
                     cwes.append(de["cweId"])
     desc = next((x["value"] for x in cna.get("descriptions", []) if x.get("lang", "").startswith("en")), "")
     refs = [r["url"] for r in cna.get("references", [])][:8]
+    adv = [r["url"] for r in cna.get("references", []) if set(r.get("tags", [])) & {"vendor-advisory", "patch", "mitigation", "release-notes"}]
+    adv = list(dict.fromkeys(adv))[:6]
+    aff = summarize_affected(cna.get("affected", []))
     ssvc = {}
     for a in adp:
         for m in a.get("metrics", []):
@@ -90,9 +126,9 @@ def fetch_cve_record(cid):
             if o.get("type") == "ssvc":
                 for opt in o["content"].get("options", []):
                     ssvc.update(opt)
-    aff = (cna.get("affected") or [{}])[0]
-    return cid, {"vendor_": aff.get("vendor", ""), "product_": aff.get("product", ""), "title_": cna.get("title", ""), "cvss": cvss, "cwe": cwes, "desc": desc[:1500], "refs": refs,
-                 "pub": d.get("cveMetadata", {}).get("datePublished", "")[:10], "ssvc": ssvc}
+    a0 = (cna.get("affected") or [{}])[0]
+    return cid, {"vendor_": a0.get("vendor", ""), "product_": a0.get("product", ""), "title_": cna.get("title", ""), "cvss": cvss, "cwe": cwes, "desc": desc[:1500], "refs": refs,
+                 "pub": d.get("cveMetadata", {}).get("datePublished", "")[:10], "ssvc": ssvc, "adv": adv, "aff": aff}
 
 
 def update_kev(cves, kev_url=None):
@@ -119,6 +155,7 @@ def update_kev(cves, kev_url=None):
             "vendor": v["vendorProject"], "product": v["product"], "name": v["vulnerabilityName"],
             "kev": {"added": v["dateAdded"], "due": v.get("dueDate", ""), "ransom": v.get("knownRansomwareCampaignUse") == "Known"},
             "kdesc": v.get("shortDescription", ""), "src": "CISA KEV",
+            "action": re.split(r"(?<=\.)\s", v.get("requiredAction", ""))[0][:300],
         })
         rec.setdefault("cwe", v.get("cwes", []))
         rec["notes"] = notes[:6]
@@ -266,17 +303,135 @@ def fetch_feeds(kind, feeds, existing, status):
     return sorted(pins + rest, key=lambda x: x.get("date", ""), reverse=True)
 
 
+# ---------------------------------------------------------------- ICSDA 資安日報與台灣事件時間軸
+ICSDA = "https://icsda.org.tw"
+BROWSER_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+DAILY_KEEP_DAYS = 120
+
+
+def get_icsda(url, timeout=40):
+    return get(url, timeout=timeout, headers={"User-Agent": BROWSER_UA, "Accept-Language": "zh-TW,zh;q=0.9"})
+
+
+def parse_daily_post(html_text):
+    """解析一篇 ICSDA「資安漏洞與個資外洩日報」：以 id="news-N" 切分各則焦點。"""
+    items = []
+    marks = list(re.finditer(r'id=["\']news-(\d+)["\']', html_text))
+    for i, m in enumerate(marks):
+        start = html_text.rfind("<", 0, m.start())
+        end = marks[i + 1].start() if i + 1 < len(marks) else len(html_text)
+        end = min(end, html_text.find("今日總結", start) if html_text.find("今日總結", start) > 0 else end)
+        blk = html_text[start:end]
+        h = re.search(r"<h[1-4][^>]*>(.*?)</h[1-4]>", blk, re.S)
+        title = strip_html(h.group(1)) if h else ""
+        title = re.sub(r"^[🔹\s]+", "", title)
+        cat = ""
+        mt = re.match(r"(.*?)\s*[–—-]\s*(資安漏洞警報|重大資安新聞|[^–—-]{2,10})$", title)
+        if mt:
+            title, cat = mt.group(1).strip(), mt.group(2).strip()
+        text = strip_html(blk)
+        risk = next((r for r in ("高危", "中危", "低危") if r in text[:400]), "")
+        one = ""
+        mo = re.search(r"一句話[：:]\s*(.+?)(?:📰|📌|🔍|$)", text)
+        if mo:
+            one = mo.group(1).strip()[:300]
+        summ = ""
+        ms = re.search(r"事件摘要\s*(.+?)(?:🔍|💬|🎯|🛡|📝|詳細內容|小編觀點|$)", text)
+        if ms:
+            summ = ms.group(1).strip()[:600]
+        src, srcurl, sdate = "", "", ""
+        ma = re.search(r'📰\s*<a[^>]+href=["\']([^"\']+)["\'][^>]*>(.*?)</a>', blk, re.S) or \
+             re.search(r'<a[^>]+href=["\'](https?://(?!icsda\.org\.tw)[^"\']+)["\'][^>]*>(.*?)</a>', blk, re.S)
+        if ma:
+            srcurl, src = html.unescape(ma.group(1)), strip_html(ma.group(2))
+        md_ = re.search(r"📅\s*(\d{4})[/.-](\d{1,2})[/.-](\d{1,2})", text)
+        if md_:
+            sdate = f"{md_.group(1)}-{int(md_.group(2)):02d}-{int(md_.group(3)):02d}"
+        tags = re.findall(r"🏷️?\s*([^\s🏷️⚡📋📚📰]{2,12})", text[:600])[:4]
+        if title:
+            items.append({"n": int(m.group(1)), "title": title, "cat": cat, "risk": risk, "one": one,
+                          "sum": summ, "src": src, "srcurl": srcurl, "sdate": sdate, "tags": tags,
+                          "cves": sorted(set(CVE_RE.findall(text)))[:8]})
+    # 同一 news-N 可能出現在目錄與內文：保留資訊最多的一筆
+    best = {}
+    for it in items:
+        if it["n"] not in best or len(it["one"] + it["sum"]) > len(best[it["n"]]["one"] + best[it["n"]]["sum"]):
+            best[it["n"]] = it
+    return [best[k] for k in sorted(best)]
+
+
+def fetch_icsda_daily(existing, status):
+    by_date = {d["date"]: d for d in existing}
+    try:
+        cats = json.loads(get_icsda(f"{ICSDA}/wp-json/wp/v2/categories?slug=security-news"))
+        cid = cats[0]["id"]
+        posts = json.loads(get_icsda(f"{ICSDA}/wp-json/wp/v2/posts?categories={cid}&per_page=20&_fields=date,link,title,content"))
+        n = 0
+        for p in posts:
+            date = p["date"][:10]
+            items = parse_daily_post(p["content"]["rendered"])
+            if not items:
+                continue
+            if date not in by_date or len(items) >= len(by_date[date].get("items", [])):
+                n += date not in by_date
+                by_date[date] = {"date": date, "title": strip_html(p["title"]["rendered"]), "url": p["link"], "items": items}
+        status.append({"feed": "ICSDA 每日資安日報", "ok": True, "items": len(posts), "new": n})
+    except Exception as e:
+        status.append({"feed": "ICSDA 每日資安日報", "ok": False, "error": str(e)[:160]})
+        log(f"ICSDA 日報失敗：{e}")
+    cutoff = (dt.date.today() - dt.timedelta(days=DAILY_KEEP_DAYS)).isoformat()
+    return sorted((d for d in by_date.values() if d["date"] >= cutoff), key=lambda d: d["date"], reverse=True)
+
+
+def fetch_icsda_timeline(existing, status):
+    """台灣資安事件時間軸：頁面內嵌 <script type="application/json" data-twtl-data>。"""
+    years = {y["year"]: y for y in existing.get("years", [])} if isinstance(existing, dict) else {}
+    sectors = existing.get("sectors", {}) if isinstance(existing, dict) else {}
+    this = dt.date.today().year
+    ok = 0
+    for y in range(SINCE_YEAR, this + 1):
+        if y in years and y < this - 1:
+            continue        # 舊年度不再變動
+        data = None
+        for url in (f"{ICSDA}/wp-json/wp/v2/pages?slug=tw-incidents-{y}&_fields=content", f"{ICSDA}/tw-incidents-{y}/"):
+            try:
+                raw = get_icsda(url).decode("utf-8", "replace")
+                if raw.lstrip().startswith("["):
+                    pages = json.loads(raw)
+                    if not pages:
+                        continue
+                    raw = pages[0]["content"]["rendered"]
+                m = re.search(r'<script[^>]*data-twtl-data[^>]*>(.*?)</script>', raw, re.S)
+                if m:
+                    data = json.loads(html.unescape(m.group(1)) if "&quot;" in m.group(1) else m.group(1))
+                    break
+            except Exception as e:
+                log(f"時間軸 {y} {url}: {e}")
+        if not data:
+            continue
+        sectors.update(data.get("sectors", {}))
+        evs = []
+        for e in data.get("events", []):
+            evs.append({k: e[k] for k in ("d", "org", "sub", "st", "sec", "sum", "src", "aff", "mops", "note", "chain", "lab") if k in e})
+        years[y] = {"year": y, "generated": data.get("generated", ""), "url": f"{ICSDA}/tw-incidents-{y}/", "events": evs}
+        ok += 1
+    status.append({"feed": "ICSDA 台灣資安事件時間軸", "ok": ok > 0, "new": ok, **({} if ok else {"error": "無法取得時間軸資料"})})
+    return {"sectors": sectors, "years": sorted(years.values(), key=lambda y: y["year"], reverse=True)}
+
+
 # ---------------------------------------------------------------- AI 技術報告（選用）
-AI_SYSTEM = """你是資深漏洞研究員，為防禦方（SOC、藍隊、弱點管理人員）以繁體中文（台灣用語）撰寫漏洞技術分析報告。
-報告須依據提供的官方資料與你確知的公開研究，不確定之處要明說「公開資料未揭露」，不可杜撰函式名稱或版本。
-以分析與防禦為目的：可說明漏洞成因、攻擊流程、請求或程式碼的關鍵片段與修補差異，但不得提供可直接執行的完整攻擊程式、Shellcode 或武器化步驟。
-輸出 Markdown，章節依序為：
-## 概要
-## 攻擊手法（含 MITRE ATT&CK 技術編號）
-## 漏洞原理
-## 利用方式與攻擊鏈
-## 程式碼分析（以示意程式碼說明有漏洞的寫法與修補方式）
-## 偵測與緩解
+AI_SYSTEM = """你是資深漏洞研究員，以繁體中文（台灣用語）撰寫漏洞「技術報告」，讀者是想理解漏洞為什麼會發生、如何被觸發的研究員。
+網站另有漏洞資料庫頁面負責：漏洞介紹、嚴重程度、受影響版本、修補狀態、一般偵測與緩解，報告中不要重複，嚴重程度與版本最多一行帶過。
+只寫查得到依據的內容；不確定之處標明「推測」或「公開技術細節有限」，不可捏造函式名稱、版本或程式碼。
+只做分析：可說明根因、資料流、修補差異與概念層級的利用鏈，不得提供武器化 exploit、完整 PoC 酬載、可直接使用的攻擊指令或 shellcode。
+輸出 Markdown（不要輸出 front matter），章節依序為：
+## 背景與元件架構
+## 根因分析
+## 程式碼分析（修補前後關鍵程式碼或示意碼，標明出處或「示意」）
+## 觸發條件與利用原語
+## ATT&CK 對應
+## 修補分析
+## 以根因為基礎的偵測思路
 ## 參考資料"""
 
 
@@ -388,13 +543,17 @@ def main():
         cfg = {"news": [], "cti": []}
     save("news.json", fetch_feeds("news", cfg["news"], load("news.json", []), status))
     save("cti.json", fetch_feeds("cti", cfg["cti"], load("cti.json", []), status))
+    if not a.skip_feeds:
+        save("daily.json", fetch_icsda_daily(load("daily.json", []), status))
+        save("timeline.json", fetch_icsda_timeline(load("timeline.json", {}), status))
 
     n_ai = ai_writeups({r["id"]: r for r in keep}, a.ai_limit)
     n_w = compile_writeups()
     now = dt.datetime.now(dt.timezone(dt.timedelta(hours=8)))
     meta.update({"updated": now.strftime("%Y-%m-%d %H:%M"), "tz": "Asia/Taipei", "counts": {
         "cves": len(keep), "news": len(load("news.json", [])), "cti": len(load("cti.json", [])),
-        "actors": len(load("actors.json", [])), "writeups": n_w},
+        "actors": len(load("actors.json", [])), "writeups": n_w,
+        "daily": len(load("daily.json", [])), "timeline": sum(len(y["events"]) for y in load("timeline.json", {}).get("years", []))},
         "last_run": {"new_kev": new_kev, "new_nvd": new_nvd, "ai_writeups": n_ai}})
     if status:
         meta["feeds"] = status

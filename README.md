@@ -1,6 +1,6 @@
 # 資安情資中心（Cyber Threat Intel Hub）
 
-互動式資安情資網站：瀏覽與搜尋 **CISA KEV 已遭利用漏洞**、CVE 詳細資料、**研究員角度的漏洞技術分析報告**、國內外**資安新聞**、**CTI 威脅情資報告**與 **MITRE ATT&CK 威脅組織**。支援日間／夜間模式，純靜態網站，可直接部署到 GitHub Pages，並由 GitHub Actions 每日台北時間 00:00 自動更新。
+互動式資安情資網站：瀏覽與搜尋 **CISA KEV 已遭利用漏洞**、CVE 詳細資料、**研究員角度的漏洞技術分析報告**、國內外**資安新聞**、**CTI 威脅情資報告**與 **MITRE ATT&CK 威脅組織**。支援日間／夜間模式，純靜態網站，可直接部署到 GitHub Pages，並由 GitHub Actions 每日台北時間早上 7:00 自動更新（配合 ICSDA 更新時間）。
 
 ## 目錄結構
 
@@ -16,7 +16,7 @@ config/feeds.json          新聞與 CTI 的 RSS 來源清單（可增刪）
 config/seed_news.json      人工精選新聞（永久保留）
 config/seed_cti.json       人工精選 CTI 報告（永久保留）
 config/extra_cves.json     未列入 KEV 但需收錄的重大 CVE
-scripts/update.py          每日更新腳本
+scripts/update.py          每日更新腳本（含 ICSDA 日報與台灣事件時間軸）
 scripts/build_actors.py    ATT&CK 威脅組織資料
 .github/workflows/update.yml  每日排程與 Pages 部署
 ```
@@ -35,7 +35,7 @@ scripts/build_actors.py    ATT&CK 威脅組織資料
 4. **Settings → Actions → General → Workflow permissions** 選擇 **Read and write permissions**。
 5. 到 **Actions** 分頁，選「每日資安情資更新」→ **Run workflow** 手動執行一次。完成後網址為 `https://<你的帳號>.github.io/cyber-intel/`。
 
-之後每天台北時間 00:00 自動執行（GitHub 排程在尖峰時段可能延遲數分鐘至一小時）。
+之後每天台北時間早上 7:00 自動執行（GitHub 排程在尖峰時段可能延遲數分鐘至一小時）。
 
 ### 選用設定（Settings → Secrets and variables → Actions）
 

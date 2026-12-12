@@ -3,7 +3,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmtN = n => Number(n).toLocaleString('zh-TW');
 const PAGE = 50;
-const D = { meta: {}, cves: [], writeups: [], news: [], cti: [], actors: [] };
+const D = { meta: {}, cves: [], writeups: [], news: [], cti: [], actors: [], daily: [], timeline: {} };
 const S = { cPage: 1, nPage: 1, tPage: 1, gq: '' };
 let WU = new Map(), CV = new Map();
 
@@ -35,7 +35,7 @@ async function getJSON(name, onBytes) {
 async function load() {
   let got = 0; const est = 3.6e6;
   const tick = b => { got += b; $('#lbar').style.width = Math.min(98, got / est * 100) + '%'; $('#ltext').textContent = `正在載入情資資料… ${(got / 1048576).toFixed(1)} MB`; };
-  const names = ['meta', 'cves', 'writeups', 'news', 'cti', 'actors'];
+  const names = ['meta', 'cves', 'writeups', 'news', 'cti', 'actors', 'daily', 'timeline'];
   const res = await Promise.allSettled(names.map(n => getJSON(n + '.json', tick)));
   res.forEach((r, i) => { if (r.status === 'fulfilled') D[names[i]] = r.value; else console.warn(r.reason); });
   if (!D.cves.length) { $('#ltext').textContent = '無法載入資料（data/*.json）。若在本機直接開啟檔案，請改用 HTTP 伺服器，例如 python -m http.server。'; return; }
@@ -54,6 +54,7 @@ const sevTag = c => `<span class="sev ${esc(sevOf(c))}">${c.cvss ? esc(Number(c.
 const cvName = c => c.name || (c.kdesc || c.desc || '').slice(0, 90);
 const vp = c => [c.vendor, c.product].filter(Boolean).join(' ');
 const href = id => '#cve-' + id;
+const whref = id => '#wu-' + id;
 const safeUrl = u => /^https?:\/\//i.test(u || '') ? u : '#';
 const srcTag = x => x.authority === false ? '<span class="tag na">非權威來源</span>' : '<span class="tag au">權威來源</span>';
 function pager(el, total, page, set) {
@@ -111,7 +112,7 @@ document.addEventListener('click', e => {
 
 /* ---------- views ---------- */
 let curView = '';
-const VIEWS = ['overview', 'cves', 'writeups', 'news', 'cti', 'actors', 'about'];
+const VIEWS = ['overview', 'cves', 'writeups', 'daily', 'timeline', 'news', 'cti', 'actors', 'about'];
 function show(v) {
   document.querySelectorAll('.view').forEach(s => s.hidden = s.id !== 'v-' + v);
   document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.v === v || (v === 'detail' && a.dataset.v === (S.from || ''))));
@@ -121,11 +122,13 @@ function route() {
   if (!D.cves.length) return;
   const h = decodeURIComponent(location.hash.slice(1)) || 'overview';
   closeModal();
-  if (h.startsWith('cve-')) { S.from = WU.has(h.slice(4)) && S.from === 'writeups' ? 'writeups' : 'cves'; show('detail'); renderDetail(h.slice(4)); window.scrollTo(0, 0); return; }
+  if (h.startsWith('cve-')) { S.from = 'cves'; show('detail'); renderVuln(h.slice(4)); window.scrollTo(0, 0); return; }
+  if (h.startsWith('wu-')) { S.from = 'writeups'; show('detail'); renderReport(h.slice(3)); window.scrollTo(0, 0); return; }
+  if (h.startsWith('daily')) { S.from = 'daily'; show('daily'); renderDaily(h.slice(6)); window.scrollTo(0, 0); return; }
   if (h === 'search') { S.from = ''; show('detail'); renderSearch(); window.scrollTo(0, 0); return; }
   const v = VIEWS.includes(h) ? h : 'overview';
   S.from = v; show(v); window.scrollTo(0, 0);
-  ({ overview: renderOverview, cves: renderCves, writeups: renderWriteups, news: renderNews, cti: renderCti, actors: renderActors, about: renderAbout })[v]();
+  ({ overview: renderOverview, cves: renderCves, writeups: renderWriteups, daily: () => renderDaily(''), timeline: renderTimeline, news: renderNews, cti: renderCti, actors: renderActors, about: renderAbout })[v]();
 }
 addEventListener('hashchange', route);
 
@@ -166,6 +169,8 @@ function renderOverview() {
   drawTrend();
   $('#o-kev').innerHTML = kev.slice(0, 7).map(c => `<li><a href="${href(c.id)}">${esc(c.id)} · ${esc(vp(c))}</a><small>${esc(c.kev.added)} · ${esc(cvName(c))}</small></li>`).join('');
   $('#o-news').innerHTML = D.news.slice(0, 7).map(n => `<li><a href="${esc(safeUrl(n.url))}" target="_blank" rel="noopener">${esc(n.title)}</a><small>${esc(n.date)} · ${esc(n.source)}${n.authority === false ? '（非權威來源）' : ''}</small></li>`).join('');
+  const dl = D.daily[0];
+  $('#o-daily').innerHTML = dl ? dl.items.slice(0, 6).map(it => `<li><a href="#daily-${esc(dl.date)}">${esc(it.title)}</a><small>${esc(dl.date)} · ${esc(it.risk)}${it.src ? ' · ' + esc(it.src) : ''}</small></li>`).join('') : '<li class="muted">尚無日報資料</li>';
   $('#o-cti').innerHTML = D.cti.slice(0, 6).map(n => `<li><a href="${esc(safeUrl(n.url))}" target="_blank" rel="noopener">${esc(n.title)}</a><small>${esc(n.date)} · ${esc(n.source)}</small></li>`).join('');
   hbars($('#o-vendors'), count(kev, c => c.vendor).slice(0, 10));
   hbars($('#o-cwe'), count(D.cves, c => (c.cwe || []).slice(0, 1)).slice(0, 10).map(([k, v]) => [`${k} ${(kb(k) || {}).n || ''}`, v]));
@@ -188,6 +193,8 @@ function initFilters() {
   bind(['#t-q', '#t-src', '#t-year'], renderCti, 'tPage');
   bind(['#w-q', '#w-tag'], renderWriteups);
   bind(['#a-q'], renderActors);
+  bind(['#tl-q', '#tl-st', '#tl-sec', '#tl-year'], renderTimeline);
+  $('#d-risk').addEventListener('input', () => renderDaily((location.hash.match(/daily-([\d-]+)/) || [])[1] || ''));
   try { const f = JSON.parse(sessionStorage.getItem('ci-cf') || '{}'); for (const k in f) if ($(k)) $(k).value = f[k]; } catch (e) {}
 }
 function renderCves() {
@@ -203,7 +210,7 @@ function renderCves() {
   $('#c-count').textContent = `符合 ${fmtN(a.length)} 筆，共 ${fmtN(D.cves.length)} 筆`;
   const p = Math.min(S.cPage, Math.max(1, Math.ceil(a.length / PAGE)));
   const rows = a.slice((p - 1) * PAGE, p * PAGE);
-  $('#c-table tbody').innerHTML = rows.length ? rows.map(c => `<tr data-id="${esc(c.id)}"><td class="cid"><a href="${href(c.id)}">${esc(c.id)}</a></td><td>${esc(vp(c)) || '—'}</td><td>${esc(cvName(c))} ${c.kev ? '<span class="tag kev">KEV</span>' : ''}${c.kev && c.kev.ransom ? ' <span class="tag kev">勒索</span>' : ''}${WU.has(c.id) ? ' <span class="tag au">研究報告</span>' : ''}</td><td>${sevTag(c)}</td><td>${esc(c._d)}</td></tr>`).join('') : '<tr><td colspan="5" class="empty">沒有符合條件的漏洞。</td></tr>';
+  $('#c-table tbody').innerHTML = rows.length ? rows.map(c => `<tr data-id="${esc(c.id)}"><td class="cid"><a href="${href(c.id)}">${esc(c.id)}</a></td><td>${esc(vp(c)) || '—'}</td><td>${esc(cvName(c))} ${c.kev ? '<span class="tag kev">KEV</span>' : ''}${c.kev && c.kev.ransom ? ' <span class="tag kev">勒索</span>' : ''}${WU.has(c.id) ? ` <a class="tag au" href="${whref(c.id)}">研究報告</a>` : ''}</td><td>${sevTag(c)}</td><td>${esc(c._d)}</td></tr>`).join('') : '<tr><td colspan="5" class="empty">沒有符合條件的漏洞。</td></tr>';
   pager($('#c-pager'), a.length, p, n => { S.cPage = n; renderCves(); });
 }
 $('#c-table').addEventListener('click', e => { const tr = e.target.closest('tr[data-id]'); if (tr && !e.target.closest('a')) location.hash = 'cve-' + tr.dataset.id; });
@@ -211,7 +218,7 @@ $('#c-table').addEventListener('click', e => { const tr = e.target.closest('tr[d
 /* writeups */
 function wcard(w) {
   const c = CV.get(w.id) || {};
-  return `<a class="card" href="${href(w.id)}"><span class="id">${esc(w.id)}${c.cvss ? ' · CVSS ' + esc(c.cvss.score) : ''}</span><h3>${esc(w.title || w.id)}</h3><p>${esc(vp(c))}${w.date ? ' · ' + esc(w.date) : ''}</p><div class="tags">${w.ai ? '<span class="tag ai">AI 輔助</span>' : ''}${(w.tags || []).slice(0, 4).map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div></a>`;
+  return `<a class="card" href="${whref(w.id)}"><span class="id">${esc(w.id)}${c.cvss ? ' · CVSS ' + esc(c.cvss.score) : ''}</span><h3>${esc(w.title || w.id)}</h3><p>${esc(vp(c))}${w.date ? ' · ' + esc(w.date) : ''}</p><div class="tags">${w.ai ? '<span class="tag ai">AI 輔助</span>' : ''}${(w.tags || []).slice(0, 4).map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div></a>`;
 }
 function renderWriteups() {
   const q = $('#w-q').value.trim().toLowerCase(), t = $('#w-tag').value;
@@ -278,65 +285,146 @@ function renderAbout() {
 
 /* detail */
 function kb(id) { let e = window.CWE_KB && CWE_KB[id]; let g = 0; while (e && e.ref && g++ < 3) e = CWE_KB[e.ref]; return e; }
-function autoAnalysis(c) {
-  const cw = (c.cwe || []).map(id => [id, kb(id)]).filter(x => x[1]);
-  const prim = cw[0];
-  const desc = c.kdesc || c.desc || '';
-  let s = `## 概要\n\n${desc}\n\n`;
-  if (c.desc && c.kdesc && c.desc !== c.kdesc) s += `> CVE.org 官方描述：${c.desc}\n\n`;
-  if (!prim) {
-    s += `## 分析\n\n此漏洞的弱點類型${(c.cwe || []).length ? `（${c.cwe.join('、')}）` : ''}尚未收錄於自動分析知識庫。請參考官方描述與下方參考連結。${c.kev ? '\n\n此漏洞已列入 CISA KEV，代表已有實際攻擊利用，應優先修補。' : ''}\n`;
-    return s;
-  }
-  const [cid, k] = prim;
-  s += `## 攻擊手法\n\n**弱點類型：${cid} ${k.n}**　ATT&CK：${k.t.map(t => '`' + t + '`').join('、')}\n\n${k.a}\n\n`;
-  if (c.kev) s += `CISA 已確認此漏洞遭實際利用（${c.kev.added} 列入 KEV）${c.kev.ransom ? '，且曾被勒索軟體攻擊活動使用' : ''}。\n\n`;
-  if (c.cvss && c.cvss.vec) s += `CVSS 向量 \`${c.cvss.vec}\`：${vecText(c.cvss.vec)}\n\n`;
-  s += `## 漏洞原理\n\n${k.p}\n\n`;
-  if (cw.length > 1) s += `同時對應：${cw.slice(1).map(([i, x]) => `${i} ${x.n}`).join('、')}。\n\n`;
-  s += `## 利用方式\n\n${k.e.split('\n').map(x => x.trim()).join('\n')}\n\n`;
-  s += `## 程式碼分析（同類型漏洞示意）\n\n以下為 ${k.n} 的典型有漏洞寫法與修正方式，用於理解根因，並非此產品的實際原始碼。\n\n\`\`\`\n${k.v}\n\`\`\`\n\n`;
-  s += `## 偵測與緩解\n\n- 依原廠公告升級至修補版本${c.kev && c.kev.due ? `（CISA 要求聯邦機關於 ${c.kev.due} 前完成）` : ''}。\n- ${k.d}\n`;
-  return s;
+const DETECT_RE = /^(偵測與緩解|緩解與偵測|偵測、緩解|偵測與修補)/;
+function sections(src) {
+  const out = { pre: '', list: [] }; let cur = null;
+  String(src || '').split('\n').forEach(l => { const m = l.match(/^##\s+(.*)$/); if (m) { cur = { h: m[1].trim(), b: '' }; out.list.push(cur); } else if (cur) cur.b += l + '\n'; else out.pre += l + '\n'; });
+  return out;
 }
+const join = s => s.pre + s.list.map(x => `## ${x.h}\n${x.b}`).join('');
+const VEC = { AV: ['攻擊途徑', { N: '網路（可遠端）', A: '相鄰網路', L: '本機', P: '實體接觸' }], AC: ['攻擊複雜度', { L: '低', H: '高' }], AT: ['攻擊前提', { N: '無', P: '需特定條件' }], PR: ['所需權限', { N: '不需要', L: '低權限', H: '高權限' }], UI: ['使用者互動', { N: '不需要', R: '需要', P: '被動', A: '主動' }], S: ['影響範圍', { U: '不變', C: '跨越安全邊界' }], C: ['機密性衝擊', { N: '無', L: '低', H: '高' }], I: ['完整性衝擊', { N: '無', L: '低', H: '高' }], A: ['可用性衝擊', { N: '無', L: '低', H: '高' }], VC: ['機密性衝擊', { N: '無', L: '低', H: '高' }], VI: ['完整性衝擊', { N: '無', L: '低', H: '高' }], VA: ['可用性衝擊', { N: '無', L: '低', H: '高' }] };
+function vecRows(v) { return v.split('/').map(x => x.split(':')).filter(([k]) => VEC[k]).map(([k, val]) => [VEC[k][0], VEC[k][1][val] || val]); }
 function vecText(v) {
   const m = Object.fromEntries(v.split('/').map(x => x.split(':')));
   const av = { N: '可從網路遠端攻擊', A: '需在相鄰網路', L: '需本機存取', P: '需實體接觸' }[m.AV] || '';
   const pr = { N: '不需任何權限', L: '需低權限帳號', H: '需高權限帳號' }[m.PR] || '';
   const ui = { N: '不需使用者互動', R: '需使用者互動', P: '需使用者被動互動', A: '需使用者主動互動' }[m.UI] || '';
-  return [av, pr, ui].filter(Boolean).join('、') + '。';
+  return [av, pr, ui].filter(Boolean).join('、');
 }
-function renderDetail(id) {
+const SEVZH = { CRITICAL: '嚴重', HIGH: '高', MEDIUM: '中', LOW: '低' };
+function head(id, x, title, tags, kind) {
+  return `<div class="dhead"><div><span class="cid">${esc(id)}</span><h1>${esc(title)}</h1><div class="tags">${tags}</div></div>
+    ${kind === 'vuln' ? `<div class="score ${esc(sevOf(x))}"><b>${x.cvss ? esc(Number(x.cvss.score).toFixed(1)) : '—'}</b><small>CVSS ${esc(x.cvss ? x.cvss.ver : '')} · ${esc(x.cvss ? (SEVZH[sevOf(x)] || x.cvss.sev) : '未評分')}</small></div>` : ''}</div>`;
+}
+function kevTags(x) { return (x.kev ? '<span class="tag kev">CISA KEV 已遭利用</span>' : '') + (x.kev && x.kev.ransom ? '<span class="tag kev">勒索軟體已利用</span>' : ''); }
+function refList(x, id) { return [...new Set([...(x.adv || []), ...(x.notes || []), ...(x.refs || []), 'https://nvd.nist.gov/vuln/detail/' + id, 'https://www.cve.org/CVERecord?id=' + id])].filter(u => /^https?:/.test(u)); }
+const linkLi = u => `<li><a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace(/^https?:\/\//, '').slice(0, 72))}</a></li>`;
+function relItems(id, w) { return [...D.news, ...D.cti].filter(n => (n.cves || []).includes(id) || (w && (w.cves || []).some(cc => (n.cves || []).includes(cc)))); }
+function dailyHits(id) { const r = []; D.daily.forEach(d => d.items.forEach(it => { if ((it.cves || []).includes(id)) r.push([d, it]); })); return r; }
+
+function renderVuln(id) {
   const c = CV.get(id), w = WU.get(id), el = $('#detail');
-  if (!c && !w) { el.innerHTML = `<p class="crumb"><a href="#cves">← 漏洞資料庫</a></p><h1>${esc(id)}</h1><p>資料庫中沒有此 CVE。<a href="https://nvd.nist.gov/vuln/detail/${esc(id)}" target="_blank" rel="noopener">到 NVD 查詢</a></p>`; return; }
-  const x = c || { id, cwe: [], refs: [] };
-  const body = w ? w.body : autoAnalysis(x);
+  if (!c) { el.innerHTML = `<p class="crumb"><a href="#cves">← 漏洞資料庫</a></p><h1>${esc(id)}</h1><p>資料庫中沒有此 CVE。<a href="https://nvd.nist.gov/vuln/detail/${esc(id)}" target="_blank" rel="noopener">到 NVD 查詢</a>${w ? ` · <a href="#wu-${esc(id)}">閱讀技術分析報告</a>` : ''}</p>`; return; }
+  const x = c, cw = (x.cwe || []).map(k => [k, kb(k)]).filter(e => e[1]), k0 = cw[0] && cw[0][1];
+  const wsec = w ? sections(w.body) : null, wdet = wsec && wsec.list.find(s => DETECT_RE.test(s.h));
+  const sev = sevOf(x), vt = x.cvss && x.cvss.vec ? vecText(x.cvss.vec) : '';
+  // 中文簡介
+  let intro = `${vp(x) || '此產品'}存在${k0 ? k0.n : '安全'}漏洞`;
+  if (x.cvss) intro += `，CVSS ${Number(x.cvss.score).toFixed(1)}（${SEVZH[sev] || sev}）`;
+  intro += vt ? `，${vt}。` : '。';
+  if (x.kev) intro += `CISA 於 ${x.kev.added} 將其列入已遭利用漏洞目錄（KEV）${x.kev.ransom ? '，並確認曾被勒索軟體攻擊活動使用' : ''}，屬應優先處理的漏洞。`;
+  const affRows = (x.aff || []).filter(a => (a.v || []).length || (a.fixed || []).length);
+  const adv = x.adv || [];
+  const patched = adv.length > 0 || /update|patch|upgrade|更新|修補/i.test(x.action || '');
+  const S2 = [];
+  S2.push(['intro', '漏洞簡介', `<p>${esc(intro)}</p>${x.kdesc ? `<p class="muted">CISA 描述：${esc(x.kdesc)}</p>` : ''}${x.desc && x.desc !== x.kdesc ? `<p class="muted">CVE.org 官方描述：${esc(x.desc)}</p>` : ''}`]);
+  S2.push(['sev', '嚴重程度', `<div class="sevgrid"><div class="score ${esc(sev)}"><b>${x.cvss ? esc(Number(x.cvss.score).toFixed(1)) : '—'}</b><small>${esc(SEVZH[sev] || '未評分')}${x.cvss && x.cvss.by ? ' · 評分：' + esc(x.cvss.by) : ''}</small></div>
+    ${x.cvss && x.cvss.vec ? `<div class="tablewrap"><table><tbody>${vecRows(x.cvss.vec).map(([a, b]) => `<tr><th>${esc(a)}</th><td>${esc(b)}</td></tr>`).join('')}</tbody></table><p class="muted" style="font-size:13px"><code>${esc(x.cvss.vec)}</code></p></div>` : '<p class="muted">尚無 CVSS 評分。</p>'}</div>
+    ${x.ssvc && Object.keys(x.ssvc).length ? `<p>CISA SSVC 評估：${Object.entries(x.ssvc).map(([a, b]) => `<span class="tag">${esc(a)}：${esc(b)}</span>`).join(' ')}</p>` : ''}
+    ${cw.length ? `<p>弱點類型：${cw.map(([k, e]) => `<span class="tag">${esc(k)} ${esc(e.n)}</span>`).join(' ')}</p>` : (x.cwe || []).length ? `<p>弱點類型：${x.cwe.map(k => `<span class="tag">${esc(k)}</span>`).join(' ')}</p>` : ''}`]);
+  S2.push(['aff', '影響範圍與版本', affRows.length ? `<div class="tablewrap"><table class="stack"><thead><tr><th>廠商／產品</th><th>受影響版本</th><th>不受影響／已修補</th></tr></thead><tbody>${affRows.map(a => `<tr><td>${esc([a.vendor, a.product].filter(Boolean).join(' '))}${(a.plat || []).length ? `<br><small class="muted">${esc(a.plat.join('、'))}</small>` : ''}</td><td>${(a.v || []).map(esc).join('<br>') || '—'}</td><td>${(a.fixed || []).map(esc).join('<br>') || '—'}</td></tr>`).join('')}</tbody></table></div><p class="muted" style="font-size:14px">版本資料來自 CVE.org 官方記錄，實際範圍以原廠公告為準。</p>` : `<p>${esc(vp(x) || '受影響產品')}。官方記錄未提供結構化的版本範圍，請參閱下方原廠公告。</p>`]);
+  S2.push(['patch', '官方修補狀態', `<p><span class="tag ${patched ? 'au' : 'na'}">${patched ? '原廠已發布修補或緩解公告' : '官方記錄中未找到修補公告'}</span></p>
+    ${x.action ? `<p>CISA 要求處置：${esc(x.action)}${x.kev && x.kev.due ? `（聯邦機關期限 ${esc(x.kev.due)}）` : ''}</p>` : ''}
+    ${adv.length ? `<p>原廠公告與修補：</p><ul>${adv.map(linkLi).join('')}</ul>` : ''}`]);
+  const det = wdet ? md(wdet.b).html : `<ul>${['依原廠公告升級至修補版本；無法立即升級時套用原廠提供的緩解措施，並限制服務對外暴露。', ...(k0 ? [k0.d] : []), ...(x.kev ? ['已遭實際利用：修補前後都應檢查入侵跡象（異常帳號、WebShell、可疑排程與對外連線），必要時輪替憑證。'] : [])].map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
+  S2.push(['detect', '偵測與緩解', det]);
+  const rel = relItems(id, w), dh = dailyHits(id);
+  el.innerHTML = `<p class="crumb"><a href="#cves">← 漏洞資料庫</a></p>
+    ${head(id, x, cvName(x), kevTags(x), 'vuln')}
+    <dl class="facts">
+      <div><dt>廠商／產品</dt><dd>${esc(vp(x)) || '—'}</dd></div>
+      <div><dt>CVE 發布</dt><dd>${esc(x.pub || '—')}</dd></div>
+      <div><dt>列入 KEV</dt><dd>${x.kev ? esc(x.kev.added) : '未列入'}</dd></div>
+      <div><dt>修補狀態</dt><dd>${patched ? '已有原廠公告' : '待確認'}</dd></div>
+    </dl>
+    <a class="cta" href="#wu-${esc(id)}">${w ? '閱讀研究員技術分析：' + esc(w.title) : '查看漏洞原理分析（依 CWE 類型）'} →</a>
+    <div class="dgrid"><article class="prose">${S2.map(([i, t, b]) => `<h2 id="v-${i}">${t}</h2>${b}`).join('')}</article>
+    <aside class="side"><nav class="toc" aria-label="章節">${S2.map(([i, t]) => `<a href="#v-${i}" data-jump="v-${i}">${t}</a>`).join('')}</nav>
+      ${dh.length ? `<h3>每日資安日報</h3><ul>${dh.map(([d, it]) => `<li><a href="#daily-${esc(d.date)}">${esc(d.date)} ${esc(it.title)}</a></li>`).join('')}</ul>` : ''}
+      ${rel.length ? `<h3>相關新聞與報告</h3><ul>${rel.slice(0, 10).map(n => `<li><a href="${esc(safeUrl(n.url))}" target="_blank" rel="noopener">${esc(n.title)}</a> <small class="muted">${esc(n.source)}</small></li>`).join('')}</ul>` : ''}
+      <h3>參考資料</h3><ul>${refList(x, id).slice(0, 14).map(linkLi).join('')}</ul></aside></div>`;
+  bindJump(el);
+}
+function autoReport(c) {
+  const cw = (c.cwe || []).map(id => [id, kb(id)]).filter(x => x[1]);
+  if (!cw.length) return `## 說明\n\n此漏洞的弱點類型${(c.cwe || []).length ? `（${c.cwe.join('、')}）` : ''}尚未收錄於原理分析知識庫，也尚無研究員報告。官方描述：${c.kdesc || c.desc || ''}\n`;
+  const [cid, k] = cw[0];
+  let s = `## 背景\n\n${c.kdesc || c.desc || ''}\n\n`;
+  s += `## 根因分析：${cid} ${k.n}\n\n${k.p}\n\n`;
+  if (cw.length > 1) s += `此漏洞同時對應 ${cw.slice(1).map(([i, x]) => `${i} ${x.n}`).join('、')}。\n\n`;
+  s += `## 程式碼分析（同類型漏洞示意）\n\n以下為 ${k.n} 的典型有漏洞寫法與修正方式，用來說明根因，並非此產品的實際原始碼。\n\n\`\`\`\n${k.v}\n\`\`\`\n\n`;
+  s += `## 觸發條件與利用方式\n\n${k.a}\n\n${k.e}\n\n## ATT&CK 對應\n\n${k.t.map(t => '`' + t + '`').join('、')}\n`;
+  return s;
+}
+function renderReport(id) {
+  const c = CV.get(id), w = WU.get(id), el = $('#detail');
+  if (!c && !w) { el.innerHTML = `<p class="crumb"><a href="#writeups">← 技術分析報告</a></p><h1>${esc(id)}</h1><p>沒有此 CVE 的資料。</p>`; return; }
+  const x = c || { id, cwe: [] };
+  let body;
+  if (w) { const s = sections(w.body); s.list = s.list.filter(e => !DETECT_RE.test(e.h)); body = join(s); } else body = autoReport(x);
   const { html, toc } = md(body);
-  const rel = [...D.news, ...D.cti].filter(n => (n.cves || []).includes(id) || (w && (w.cves || []).some(cc => (n.cves || []).includes(cc))));
-  const refs = [...new Set([...(x.notes || []), ...(x.refs || []), 'https://nvd.nist.gov/vuln/detail/' + id, 'https://www.cve.org/CVERecord?id=' + id])].filter(u => /^https?:/.test(u));
   const relCves = w ? (w.cves || []).filter(cc => cc !== id) : [];
-  el.innerHTML = `<p class="crumb"><a href="#${S.from === 'writeups' ? 'writeups' : 'cves'}">← ${S.from === 'writeups' ? '技術分析報告' : '漏洞資料庫'}</a></p>
-  <div class="dhead"><div><span class="cid">${esc(id)}</span><h1>${esc(w ? w.title : cvName(x))}</h1>
-    <div class="tags">${x.kev ? '<span class="tag kev">CISA KEV 已遭利用</span>' : ''}${x.kev && x.kev.ransom ? '<span class="tag kev">勒索軟體已利用</span>' : ''}${w ? (w.ai ? '<span class="tag ai">AI 輔助撰寫・未經人工審閱</span>' : '<span class="tag au">研究員技術分析</span>') : '<span class="tag">依 CWE 自動分析</span>'}${(w && w.tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div></div>
-    <div class="score ${esc(sevOf(x))}"><b>${x.cvss ? esc(Number(x.cvss.score).toFixed(1)) : '—'}</b><small>CVSS ${esc(x.cvss ? x.cvss.ver : '')} · ${esc(x.cvss ? x.cvss.sev : '未評分')}</small></div></div>
-  <dl class="facts">
-    <div><dt>廠商／產品</dt><dd>${esc(vp(x)) || '—'}</dd></div>
-    <div><dt>弱點類型</dt><dd>${(x.cwe || []).map(k => esc(k + ' ' + ((kb(k) || {}).n || ''))).join('<br>') || '—'}</dd></div>
-    <div><dt>CVE 發布</dt><dd>${esc(x.pub || '—')}</dd></div>
-    <div><dt>列入 KEV</dt><dd>${x.kev ? esc(x.kev.added) + (x.kev.due ? `<br><small class="muted">修補期限 ${esc(x.kev.due)}</small>` : '') : '未列入'}</dd></div>
-    ${x.ssvc && Object.keys(x.ssvc).length ? `<div><dt>CISA SSVC</dt><dd>${Object.entries(x.ssvc).map(([k, v]) => esc(k + '：' + v)).join('<br>')}</dd></div>` : ''}
-  </dl>
-  <div class="dgrid"><article class="prose">
-    ${w ? (w.ai ? `<p class="note warn">本報告由 AI 依官方資料輔助撰寫（${esc(w.author || '')}），尚未經人工審閱，請以原廠公告為準。</p>` : '') : `<p class="note">此漏洞尚無研究員專屬報告。以下依 CWE 弱點類型知識庫與官方資料自動整理，程式碼為同類型漏洞的示意。</p>`}
-    ${html}
-  </article>
-  <aside class="side">
-    ${toc.length ? `<nav class="toc" aria-label="章節">${toc.map(([i, t]) => `<a href="#${i}" data-jump="${i}">${esc(t)}</a>`).join('')}</nav>` : ''}
-    ${relCves.length ? `<h3>相關 CVE</h3><ul>${relCves.map(cc => `<li>${CV.has(cc) ? `<a href="${href(cc)}">${esc(cc)}</a>` : esc(cc)}</li>`).join('')}</ul>` : ''}
-    ${rel.length ? `<h3>相關新聞與報告</h3><ul>${rel.slice(0, 10).map(n => `<li><a href="${esc(safeUrl(n.url))}" target="_blank" rel="noopener">${esc(n.title)}</a> <small class="muted">${esc(n.source)}</small></li>`).join('')}</ul>` : ''}
-    <h3>參考資料</h3><ul>${refs.slice(0, 14).map(u => `<li><a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace(/^https?:\/\//, '').slice(0, 70))}</a></li>`).join('')}</ul>
-  </aside></div>`;
-  el.querySelectorAll('[data-jump]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); document.getElementById(a.dataset.jump)?.scrollIntoView({ behavior: 'smooth' }); }));
+  const tags = (w ? (w.ai ? '<span class="tag ai">AI 輔助撰寫・依公開資料</span>' : '<span class="tag au">研究員技術分析</span>') : '<span class="tag">依 CWE 類型自動分析</span>') + (w && w.tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join('');
+  el.innerHTML = `<p class="crumb"><a href="#writeups">← 技術分析報告</a></p>
+    ${head(id, x, w ? w.title : `${cvName(x)}：原理分析`, tags, 'report')}
+    <p class="muted oneline">${esc(vp(x))}${x.cvss ? ` · CVSS ${esc(x.cvss.score)}` : ''}${x.kev ? ` · ${esc(x.kev.added)} 列入 KEV` : ''}${w && w.author ? ` · ${esc(w.author)}` : ''} · <a href="#cve-${esc(id)}">影響版本、修補與緩解 →</a></p>
+    <div class="dgrid"><article class="prose">
+      ${w ? '' : '<p class="note">此漏洞尚無研究員專屬報告。以下依 CWE 弱點類型說明其根因與典型程式碼，程式碼為同類型漏洞示意。</p>'}
+      ${html}</article>
+    <aside class="side">${toc.length ? `<nav class="toc" aria-label="章節">${toc.map(([i, t]) => `<a href="#${i}" data-jump="${i}">${esc(t)}</a>`).join('')}</nav>` : ''}
+      ${relCves.length ? `<h3>相關 CVE</h3><ul>${relCves.map(cc => `<li>${CV.has(cc) ? `<a href="#cve-${esc(cc)}">${esc(cc)}</a>` : esc(cc)}</li>`).join('')}</ul>` : ''}</aside></div>`;
+  bindJump(el);
+}
+function bindJump(el) { el.querySelectorAll('[data-jump]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); document.getElementById(a.dataset.jump)?.scrollIntoView({ behavior: 'smooth' }); })); }
+
+/* daily */
+const RISK = { '高危': 'CRITICAL', '中危': 'HIGH', '低危': 'MEDIUM' };
+function renderDaily(date) {
+  const ds = D.daily; const el = $('#d-body');
+  if (!ds.length) { el.innerHTML = '<p class="empty">尚無日報資料，每日早上 7:00 排程執行後會自動匯入。</p>'; $('#d-dates').innerHTML = ''; return; }
+  const cur = ds.find(d => d.date === date) || ds[0];
+  const rf = $('#d-risk').value;
+  $('#d-dates').innerHTML = ds.map(d => `<a href="#daily-${esc(d.date)}" class="${d === cur ? 'on' : ''}">${esc(d.date)}<small>${d.items.length} 則</small></a>`).join('');
+  const its = cur.items.filter(it => !rf || it.risk === rf);
+  const cnt = r => cur.items.filter(i => i.risk === r).length;
+  el.innerHTML = `<div class="dsum"><h2>${esc(cur.date)} 資安日報</h2><p class="muted">高危 ${cnt('高危')} · 中危 ${cnt('中危')} · 低危 ${cnt('低危')} · 資料來源：<a href="${esc(safeUrl(cur.url))}" target="_blank" rel="noopener">ICSDA 每日資安日報</a>（彙整媒體報導，非權威來源）</p></div>
+    <ol class="dlist">${its.map(it => `<li><div class="dh"><span class="sev ${RISK[it.risk] || 'NA'}">${esc(it.risk || '—')}</span>${it.cat ? `<span class="tag">${esc(it.cat)}</span>` : ''}${(it.tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>
+      <h3><a href="${esc(safeUrl(cur.url))}#news-${esc(it.n)}" target="_blank" rel="noopener">${esc(it.title)}</a></h3>
+      ${it.one ? `<p>${esc(it.one)}</p>` : ''}${it.sum && it.sum !== it.one ? `<p class="muted">${esc(it.sum)}</p>` : ''}
+      <p class="src">${it.src ? `原始來源：<a href="${esc(safeUrl(it.srcurl))}" target="_blank" rel="noopener">${esc(it.src)}</a>` : ''}${it.sdate ? ` · ${esc(it.sdate)}` : ''}${(it.cves || []).map(cc => CV.has(cc) ? ` · <a href="#cve-${esc(cc)}">${esc(cc)}</a>` : ` · ${esc(cc)}`).join('')}</p></li>`).join('') || '<li class="empty">沒有符合的項目。</li>'}</ol>`;
+}
+
+/* timeline */
+const TST = { confirmed: ['已確認', 'CRITICAL'], investigating: ['調查中', 'HIGH'], cleared: ['未發現外洩', 'LOW'], claimed: ['駭客宣稱', 'MEDIUM'] };
+function renderTimeline() {
+  const T = D.timeline || {}, ys = T.years || [], el = $('#tl-body');
+  const ysel = $('#tl-year');
+  if (!ysel.options.length) ysel.innerHTML = ys.map(y => `<option>${esc(y.year)}</option>`).join('');
+  if (!$('#tl-sec').dataset.f) { $('#tl-sec').innerHTML += Object.entries(T.sectors || {}).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join(''); $('#tl-sec').dataset.f = 1; }
+  if (!ys.length) { el.innerHTML = '<p class="empty">台灣資安事件時間軸會在每日早上 7:00 排程執行時從 ICSDA 匯入；首次部署後，手動執行一次 GitHub Actions 即可看到完整資料。</p>'; $('#tl-kpi').innerHTML = ''; $('#tl-chart').innerHTML = ''; return; }
+  const Y = ys.find(y => String(y.year) === ysel.value) || ys[0];
+  const q = $('#tl-q').value.trim().toLowerCase(), st = $('#tl-st').value, sc = $('#tl-sec').value;
+  const all = Y.events.slice().sort((a, b) => String(b.d).localeCompare(String(a.d)));
+  const ev = all.filter(e => (!st || e.st === st) && (!sc || e.sec === sc) && (!q || (e.org + ' ' + (e.sub || '') + ' ' + (e.sum || '')).toLowerCase().includes(q)));
+  const n = s => all.filter(e => e.st === s).length;
+  $('#tl-kpi').innerHTML = [[all.length, `${Y.year} 年事件數`, 1], [n('confirmed'), '已確認'], [n('investigating'), '調查中'], [all.filter(e => e.mops).length, '發布重大訊息（上市櫃）']].map(([b, s, h]) => `<div class="kpi${h ? ' hot' : ''}"><b>${fmtN(b)}</b><span>${s}</span></div>`).join('');
+  const mo = Array.from({ length: 12 }, (_, i) => all.filter(e => +String(e.d).slice(5, 7) === i + 1).length);
+  const mx = Math.max(1, ...mo);
+  $('#tl-chart').innerHTML = mo.map((v, i) => `<div class="mc"><span class="mb" style="height:${(v / mx * 100).toFixed(1)}%" title="${i + 1} 月：${v} 件"></span><small>${i + 1}月</small><b>${v || ''}</b></div>`).join('');
+  let lastM = '';
+  el.innerHTML = `<p class="muted">共 ${fmtN(ev.length)} 件 · 資料來源：<a href="${esc(safeUrl(Y.url))}" target="_blank" rel="noopener">ICSDA ${esc(Y.year)} 台灣資安事件時間軸</a>${Y.generated ? `（更新 ${esc(Y.generated)}）` : ''}，彙整公開資訊觀測站重大訊息與媒體報導</p>
+    <ol class="tl">${ev.map(e => { const m = String(e.d).slice(0, 7); const hd = m !== lastM ? `<li class="tlm">${esc(m.replace('-', ' 年 '))} 月</li>` : ''; lastM = m; const s = TST[e.st] || [e.st || '未分類', 'NA'];
+      return hd + `<li class="tle"><time>${esc(String(e.d).slice(5))}</time><div><h3>${esc(e.org)}${e.sub ? ` <small class="muted">${esc(e.sub)}</small>` : ''}</h3><div class="tags"><span class="sev ${s[1]}">${esc(s[0])}</span><span class="tag">${esc((T.sectors || {})[e.sec] || e.sec || '')}</span>${e.mops ? `<span class="tag au">重訊 ${esc(e.mops)}</span>` : ''}${e.aff ? `<span class="tag">影響 ${fmtN(e.aff)}</span>` : ''}</div><p>${esc(e.sum || '')}</p>${e.note ? `<p class="muted">${esc(e.note)}</p>` : ''}${(e.src || []).length ? `<p class="src">${e.src.map(p => Array.isArray(p) ? `<a href="${esc(safeUrl(p[1]))}" target="_blank" rel="noopener">${esc(p[0])}</a>` : '').join(' · ')}</p>` : ''}</div></li>`; }).join('') || '<li class="empty">沒有符合的事件。</li>'}</ol>`;
 }
 
 /* global search */
