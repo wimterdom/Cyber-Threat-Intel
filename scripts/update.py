@@ -385,6 +385,17 @@ def fetch_icsda_daily(existing, status):
     return sorted((d for d in by_date.values() if d["date"] >= cutoff), key=lambda d: d["date"], reverse=True)
 
 
+def _unent(v):
+    """WordPress 會把內嵌 JSON 的 & 轉成 &#038;，還原 HTML 實體。"""
+    if isinstance(v, str):
+        return html.unescape(v)
+    if isinstance(v, list):
+        return [_unent(x) for x in v]
+    if isinstance(v, dict):
+        return {k: _unent(x) for k, x in v.items()}
+    return v
+
+
 def fetch_icsda_timeline(existing, status):
     """台灣資安事件時間軸：頁面內嵌 <script type="application/json" data-twtl-data>。"""
     years = {y["year"]: y for y in existing.get("years", [])} if isinstance(existing, dict) else {}
@@ -414,7 +425,7 @@ def fetch_icsda_timeline(existing, status):
         sectors.update(data.get("sectors", {}))
         evs = []
         for e in data.get("events", []):
-            evs.append({k: e[k] for k in ("d", "org", "sub", "st", "sec", "sum", "src", "aff", "mops", "note", "chain", "lab") if k in e})
+            evs.append(_unent({k: e[k] for k in ("d", "org", "sub", "st", "sec", "sum", "src", "aff", "mops", "note", "chain", "lab") if k in e}))
         years[y] = {"year": y, "generated": data.get("generated", ""), "url": f"{ICSDA}/tw-incidents-{y}/", "events": evs}
         ok += 1
     status.append({"feed": "ICSDA 台灣資安事件時間軸", "ok": ok > 0, "new": ok, **({} if ok else {"error": "無法取得時間軸資料"})})
