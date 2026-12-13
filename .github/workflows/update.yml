@@ -2,7 +2,7 @@ name: 每日資安情資更新
 
 on:
   schedule:
-    - cron: "0 23 * * *"     # UTC 23:00 = 台北時間每日 07:00（配合 ICSDA 更新時間）
+    - cron: "0 1 * * *"      # UTC 01:00 = 台北時間每日 09:00
   workflow_dispatch:          # 可在 Actions 頁面手動執行
   push:
     branches: [main]
