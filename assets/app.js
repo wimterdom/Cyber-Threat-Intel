@@ -156,25 +156,77 @@ function drawTrend() {
 }
 const ro = new ResizeObserver(() => drawTrend()); ro.observe($('#trend'));
 function renderOverview() {
-  const kev = D.cves.filter(c => c.kev);
+  const kev = D.cves.filter(c => c.kev), T = D.threat || {}, ts = T.summary || {}, TL = D.timeline || {}, Y = (TL.years || [])[0];
   const now = new Date(), yr = now.getFullYear(), md_ = `${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const thisY = kev.filter(c => c.kev.added.startsWith(yr)).length;
   const lastY = kev.filter(c => c.kev.added.startsWith(yr - 1) && c.kev.added.slice(5) <= md_).length;
   const diff = lastY ? Math.round((thisY - lastY) / lastY * 100) : 0;
-  $('#h-title').textContent = `${yr} 年至今已有 ${fmtN(thisY)} 個漏洞遭實際利用`;
-  $('#h-sub').textContent = lastY ? `比 ${yr - 1} 年同期（${fmtN(lastY)} 個）${diff >= 0 ? '增加' : '減少'} ${Math.abs(diff)}%。紅色為 CISA 確認曾被勒索軟體利用的漏洞。` : '紅色為 CISA 確認曾被勒索軟體利用的漏洞。';
+  const ago = n => { const d = new Date(Date.now() - n * 864e5); return d.toISOString().slice(0, 10); };
   const crit = D.cves.filter(c => sevOf(c) === 'CRITICAL').length, ran = kev.filter(c => c.kev.ransom).length;
-  $('#kpis').innerHTML = [[fmtN(kev.length), '已遭利用漏洞（KEV）', 1], [fmtN(crit), 'Critical 等級漏洞'], [fmtN(ran), '曾被勒索軟體利用'], [fmtN(D.writeups.length), '研究員技術報告']]
-    .map(([b, s, hot]) => `<div class="kpi${hot ? ' hot' : ''}"><b>${b}</b><span>${s}</span></div>`).join('');
+  const dl = D.daily[0], dHigh = dl ? dl.items.filter(i => i.risk === '高危').length : 0;
+  const tlY = Y ? Y.events : [], tl30 = tlY.filter(e => String(e.d) >= ago(30)).length;
+  const n7 = D.news.filter(n => (n.date || '') >= ago(7)).length, c30 = D.cti.filter(n => (n.date || '') >= ago(30)).length;
+  $('#h-title').textContent = '資安情資總覽';
+  $('#h-sub').textContent = `${yr} 年至今已有 ${fmtN(thisY)} 個漏洞遭實際利用${lastY ? `，比 ${yr - 1} 年同期${diff >= 0 ? '增加' : '減少'} ${Math.abs(diff)}%` : ''}。${ts.weekly_new ? `近 7 日 ICSDA 新增 ${fmtN(ts.weekly_new)} 件威脅事件` : ''}${Y ? `，${Y.year} 年台灣已揭露 ${fmtN(tlY.length)} 起資安事件` : ''}。`;
+  $('#o-upd').innerHTML = `資料更新：<b>${esc(D.meta.updated || '—')}</b>（台北時間）<br>每日 07:13 自動更新`;
+  const K = [
+    [kev.length, '已遭利用漏洞（KEV）', '#cves', `${yr} 年新增 ${fmtN(thisY)}`, 1],
+    [crit, 'Critical 等級漏洞', '#cves', `收錄 ${fmtN(D.cves.length)} 個 CVE`],
+    [ran, '曾被勒索軟體利用', '#cves', `占 KEV ${kev.length ? Math.round(ran / kev.length * 100) : 0}%`],
+    [D.writeups.length, '研究員技術報告', '#writeups', `最新 ${esc(([...D.writeups].sort((a, b) => String(b.date).localeCompare(String(a.date)))[0] || {}).date || '—')}`],
+    [dl ? dl.items.length : 0, '今日資安日報', '#daily', dl ? `${esc(dl.date)} · 高危 ${dHigh}` : '尚無資料', 0, dHigh ? 'up' : ''],
+    [tlY.length, `${Y ? Y.year : ''} 台灣資安事件`, '#timeline', `近 30 日 ${fmtN(tl30)} 起`],
+    [ts.total_events, '威脅事件（30 日）', '#threat', `本週新增 ${ts.weekly_new != null ? fmtN(ts.weekly_new) : '—'}`, 1],
+    [ts.high_risk, '高風險威脅', '#threat', ts.total_events ? `占 ${Math.round(ts.high_risk / ts.total_events * 100)}%` : '', 0, 'up'],
+    [ts.total_iocs, 'IOC 指標', '#threat', 'ICSDA MISP'],
+    [D.news.length, '資安新聞', '#news', `近 7 日 ${fmtN(n7)} 則`],
+    [D.cti.length, 'CTI 報告', '#cti', `近 30 日 ${fmtN(c30)} 篇`],
+    [D.actors.length, '威脅組織', '#actors', 'MITRE ATT&CK'],
+  ];
+  $('#kpis').innerHTML = K.map(([b, l, h, sub, hot, cls]) => `<a class="kpi${hot ? ' hot' : ''}" href="${h}"><span>${l}</span><b>${b == null ? '—' : fmtN(b)}</b><em class="${cls || ''}">${sub || ''}</em></a>`).join('');
   drawTrend();
-  $('#o-kev').innerHTML = kev.slice(0, 7).map(c => `<li><a href="${href(c.id)}">${esc(c.id)} · ${esc(vp(c))}</a><small>${esc(c.kev.added)} · ${esc(cvName(c))}</small></li>`).join('');
-  $('#o-news').innerHTML = D.news.slice(0, 7).map(n => `<li><a href="${esc(safeUrl(n.url))}" target="_blank" rel="noopener">${esc(n.title)}</a><small>${esc(n.date)} · ${esc(n.source)}${n.authority === false ? '（非權威來源）' : ''}</small></li>`).join('');
-  const dl = D.daily[0];
-  $('#o-daily').innerHTML = dl ? dl.items.slice(0, 6).map(it => `<li><a href="#daily-${esc(dl.date)}">${esc(it.title)}</a><small>${esc(dl.date)} · ${esc(it.risk)}${it.src ? ' · ' + esc(it.src) : ''}</small></li>`).join('') : '<li class="muted">尚無日報資料</li>';
+  // threat
+  const tr = Object.entries(T.trend || {}).sort((a, b) => a[0].localeCompare(b[0])).slice(-30), mx = Math.max(1, ...tr.map(x => +x[1]));
+  const tot = tr.reduce((a, x) => a + +x[1], 0);
+  $('#o-th-sub').textContent = tr.length ? `平均每日 ${fmtN(Math.round(tot / tr.length))} 件 · 擷取 ${T.fetched || ''}` : '尚無威脅情報資料';
+  $('#o-th-trend').innerHTML = tr.map(([d, v], i) => `<div class="mc"><span class="mb" style="height:${(v / mx * 85).toFixed(1)}%" title="${esc(d)}：${fmtN(v)} 件"></span><small>${(tr.length - 1 - i) % 7 === 0 ? esc(d.slice(5).replace('-', '/')) : ''}</small><b></b></div>`).join('');
+  hbars($('#o-th-types'), pairs(T.threat_types).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => [k, v, '#threat']));
+  hbars($('#o-th-src'), (T.attack_sources || []).slice(0, 8).map(x => [`${x.country || '未知'}${x.percentage != null ? `（${x.percentage}%）` : ''}`, +x.count || 0]));
+  // taiwan incidents
+  $('#o-tl-h').textContent = Y ? `${Y.year} 台灣資安事件（每月）` : '台灣資安事件（每月）';
+  const mo = Array.from({ length: 12 }, (_, i) => tlY.filter(e => +String(e.d).slice(5, 7) === i + 1).length), mmx = Math.max(1, ...mo);
+  $('#o-tl-chart').innerHTML = mo.map((v, i) => `<div class="mc"><span class="mb" style="height:${(v / mmx * 85).toFixed(1)}%" title="${i + 1} 月：${v} 件"></span><small>${i + 1}</small><b>${v || ''}</b></div>`).join('');
+  const tlLatest = tlY.slice().sort((a, b) => String(b.d).localeCompare(String(a.d)));
+  $('#o-tl').innerHTML = tlLatest.slice(0, 6).map(e => { const st = TST[e.st] || [e.st || '', 'NA']; return `<li><a href="#timeline">${esc(e.org)}</a><small>${esc(e.d)} · ${esc(st[0])} · ${esc((TL.sectors || {})[e.sec] || e.sec || '')}</small></li>`; }).join('') || '<li class="muted">尚無資料</li>';
+  hbars($('#o-tl-sec'), count(tlY, e => (TL.sectors || {})[e.sec] || e.sec).slice(0, 8));
+  // lists
+  $('#o-kev').innerHTML = kev.slice(0, 6).map(c => `<li><a href="${href(c.id)}">${esc(c.id)} · ${esc(vp(c))}</a><small>${esc(c.kev.added)} · ${esc(cvName(c))}</small></li>`).join('');
+  $('#o-daily-h').textContent = dl ? `今日資安日報（${dl.date}）` : '今日資安日報';
+  $('#o-daily').innerHTML = dl ? dl.items.slice(0, 6).map(it => `<li><a href="#daily-${esc(dl.date)}">${esc(it.title)}</a><small>${esc(it.risk)}${it.src ? ' · ' + esc(it.src) : ''}</small></li>`).join('') : '<li class="muted">尚無日報資料</li>';
+  const hi = (T.events || []).filter(e => e.risk === 'high').slice(0, 6);
+  $('#o-th').innerHTML = hi.map(e => { const u = (e.external_urls || [])[0]; return `<li>${u ? `<a href="${esc(safeUrl(u))}" target="_blank" rel="noopener">${esc(e.type)}</a>` : `<a href="#threat">${esc(e.type)}</a>`}<small>${esc(String(e.time).slice(0, 10))} · ${esc(e.category || '')}${u ? ' · ' + esc(srcLabel(u)) : ''}</small></li>`; }).join('') || '<li class="muted">尚無資料</li>';
+  $('#o-news').innerHTML = D.news.slice(0, 6).map(n => `<li><a href="${esc(safeUrl(n.url))}" target="_blank" rel="noopener">${esc(n.title)}</a><small>${esc(n.date)} · ${esc(n.source)}${n.authority === false ? '（非權威來源）' : ''}</small></li>`).join('');
   $('#o-cti').innerHTML = D.cti.slice(0, 6).map(n => `<li><a href="${esc(safeUrl(n.url))}" target="_blank" rel="noopener">${esc(n.title)}</a><small>${esc(n.date)} · ${esc(n.source)}</small></li>`).join('');
-  hbars($('#o-vendors'), count(kev, c => c.vendor).slice(0, 10));
-  hbars($('#o-cwe'), count(D.cves, c => (c.cwe || []).slice(0, 1)).slice(0, 10).map(([k, v]) => [`${k} ${(kb(k) || {}).n || ''}`, v]));
+  hbars($('#o-vendors'), count(kev, c => c.vendor).slice(0, 8));
+  hbars($('#o-cwe'), count(D.cves, c => (c.cwe || []).slice(0, 1)).slice(0, 8).map(([k, v]) => [`${k} ${(kb(k) || {}).n || ''}`, v]));
   $('#o-writeups').innerHTML = [...D.writeups].sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 6).map(wcard).join('');
+  // source status
+  const F = D.meta.feeds || [], fd = n => F.find(f => f.feed === n);
+  const rss = F.filter(f => !/^(ICSDA|NVD|CVE\.org)/.test(f.feed)), rssOk = rss.filter(f => f.ok).length;
+  const nu = f => f ? (f.ok ? `${fmtN(f.new || 0)}${f.updated != null ? ` ／ ${fmtN(f.updated)}` : ''}` : '—') : '—';
+  const stc = f => !f ? '<span class="muted">—</span>' : f.ok ? '<span class="st-ok">✓ 正常</span>' : `<span class="st-bad">✕ 失敗</span><br><small class="muted">${esc(f.error || '')}</small>`;
+  const lr = D.meta.last_run || {}, latest = arr => (arr.map(x => x.date || '').sort().pop() || '—');
+  const rows = [
+    ['漏洞資料庫（KEV／NVD／CVE.org）', D.cves.length, D.meta.updated, `${fmtN((lr.new_kev || 0) + (lr.new_nvd || 0))}${lr.cve_rechecked != null ? ` ／ ${fmtN(lr.cve_rechecked)}` : ''}`, stc(fd('NVD API（近 3 日 Critical）') || { ok: true })],
+    ['技術分析報告', D.writeups.length, latest(D.writeups), '—', '<span class="st-ok">✓ 正常</span>'],
+    ['每日資安日報（ICSDA）', D.daily.length + ' 天', dl ? dl.date : '—', nu(fd('ICSDA 每日資安日報')), stc(fd('ICSDA 每日資安日報'))],
+    ['台灣資安事件時間軸（ICSDA）', tlY.length, Y && Y.generated ? Y.generated : D.meta.updated, nu(fd('ICSDA 台灣資安事件時間軸')), stc(fd('ICSDA 台灣資安事件時間軸'))],
+    ['威脅情報儀表板（ICSDA）', (T.events || []).length, T.fetched || D.meta.threat_updated, nu(fd('ICSDA 威脅情報儀表板')), stc(fd('ICSDA 威脅情報儀表板'))],
+    ['資安新聞', D.news.length, latest(D.news), '—', `<span class="${rssOk === rss.length ? 'st-ok' : 'st-bad'}">RSS ${rssOk}/${rss.length} 正常</span>`],
+    ['CTI 報告', D.cti.length, latest(D.cti), '—', `<span class="${rssOk === rss.length ? 'st-ok' : 'st-bad'}">RSS ${rssOk}/${rss.length} 正常</span>`],
+    ['威脅組織（MITRE ATT&CK）', D.actors.length, D.meta.updated, '—', '<span class="st-ok">✓ 正常</span>'],
+  ];
+  $('#o-src tbody').innerHTML = rows.map(([n, c, u, nw, st]) => `<tr><td data-l="資料集">${esc(n)}</td><td data-l="筆數">${typeof c === 'number' ? fmtN(c) : esc(c)}</td><td data-l="最近更新">${esc(u || '—')}</td><td data-l="新增／更新">${nw}</td><td data-l="來源狀態">${st}</td></tr>`).join('');
 }
 
 /* cves */
@@ -393,7 +445,7 @@ function bindJump(el) { el.querySelectorAll('[data-jump]').forEach(a => a.addEve
 const RISK = { '高危': 'CRITICAL', '中危': 'HIGH', '低危': 'MEDIUM' };
 function renderDaily(date) {
   const ds = D.daily; const el = $('#d-body');
-  if (!ds.length) { el.innerHTML = '<p class="empty">尚無日報資料，每日早上 7:00 排程執行後會自動匯入。</p>'; $('#d-dates').innerHTML = ''; return; }
+  if (!ds.length) { el.innerHTML = '<p class="empty">尚無日報資料，每日台北時間 07:13 排程執行後會自動匯入。</p>'; $('#d-dates').innerHTML = ''; return; }
   const cur = ds.find(d => d.date === date) || ds[0];
   const rf = $('#d-risk').value;
   $('#d-dates').innerHTML = ds.map(d => `<a href="#daily-${esc(d.date)}" class="${d === cur ? 'on' : ''}">${esc(d.date)}<small>${d.items.length} 則</small></a>`).join('');
@@ -413,7 +465,7 @@ function renderTimeline() {
   const ysel = $('#tl-year');
   if (!ysel.options.length) ysel.innerHTML = ys.map(y => `<option>${esc(y.year)}</option>`).join('');
   if (!$('#tl-sec').dataset.f) { $('#tl-sec').innerHTML += Object.entries(T.sectors || {}).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join(''); $('#tl-sec').dataset.f = 1; }
-  if (!ys.length) { el.innerHTML = '<p class="empty">台灣資安事件時間軸會在每日早上 7:00 排程執行時從 ICSDA 匯入；首次部署後，手動執行一次 GitHub Actions 即可看到完整資料。在那之前可先到 <a href="https://icsda.org.tw/tw-incidents-2026/" target="_blank" rel="noopener">ICSDA 原始頁面</a> 查看。</p>'; $('#tl-kpi').innerHTML = ''; $('#tl-chart').innerHTML = ''; return; }
+  if (!ys.length) { el.innerHTML = '<p class="empty">台灣資安事件時間軸會在每日台北時間 07:13 排程執行時從 ICSDA 匯入；首次部署後，手動執行一次 GitHub Actions 即可看到完整資料。在那之前可先到 <a href="https://icsda.org.tw/tw-incidents-2026/" target="_blank" rel="noopener">ICSDA 原始頁面</a> 查看。</p>'; $('#tl-kpi').innerHTML = ''; $('#tl-chart').innerHTML = ''; return; }
   const Y = ys.find(y => String(y.year) === ysel.value) || ys[0];
   const q = $('#tl-q').value.trim().toLowerCase(), st = $('#tl-st').value, sc = $('#tl-sec').value;
   const all = Y.events.slice().sort((a, b) => String(b.d).localeCompare(String(a.d)));
@@ -431,7 +483,16 @@ function renderTimeline() {
 
 /* threat intel (ICSDA MISP dashboard) */
 const TRISK = { high: ['高', 'CRITICAL'], medium: ['中', 'HIGH'], low: ['低', 'LOW'], undefined: ['未分級', 'NA'] };
-const ext = u => (u.match(/^https?:\/\/(?:www\.)?([^/]+)/i) || [])[1] || '連結';
+const SRCL = [[/news\.google\./, '新聞報導'], [/nvd\.nist\.gov/, 'NVD'], [/euvd\.enisa/, 'EUVD'], [/cisa\.gov/, 'CISA'], [/nics\.nat\.gov\.tw/, 'NICS'], [/twcert\.org\.tw/, 'TWCERT/CC'], [/github\.com\/advisories|github\.com\/.+\/security/, 'GitHub Advisory'], [/patchstack\.com/, 'Patchstack'], [/osv\.dev/, 'OSV'], [/ransomlook\.io/, 'RansomLook'], [/wordfence\.com/, 'Wordfence'], [/cve\.org/, 'CVE.org']];
+const srcLabel = u => { const m = SRCL.find(([r]) => r.test(u)); return m ? m[1] : ((u.match(/^https?:\/\/(?:www\.)?([^/]+)/i) || [])[1] || '連結'); };
+function derived(e) {
+  const t = String(e.type), have = (e.external_urls || []).join(' '), out = [];
+  (t.toUpperCase().match(/CVE-\d{4}-\d{4,7}/g) || []).filter((x, i, a) => a.indexOf(x) === i).forEach(x => out.push(CV.has(x) ? [x + '（本站）', '#cve-' + x] : [x + '（NVD）', 'https://nvd.nist.gov/vuln/detail/' + x]));
+  (t.match(/MAL-\d{4}-\d+/g) || []).forEach(x => { if (!have.includes(x)) out.push([x + '（OSV）', 'https://osv.dev/vulnerability/' + x]); });
+  (t.match(/EUVD-\d{4}-\d+/g) || []).forEach(x => { if (!have.includes(x)) out.push([x, 'https://euvd.enisa.europa.eu/vulnerability/' + x]); });
+  (t.match(/GHSA(?:-[0-9a-z]{4}){3}/gi) || []).forEach(x => { if (!have.includes(x)) out.push([x, 'https://github.com/advisories/' + x]); });
+  return out;
+}
 const pairs = o => Array.isArray(o) ? o.map(x => Array.isArray(x) ? x : [x.name || x.type || x.country || x.label || '', +(x.count ?? x.value ?? 0)]) : Object.entries(o || {}).map(([k, v]) => [k, +(typeof v === 'object' && v ? (v.count ?? 0) : v)]);
 function renderThreat() {
   const T = D.threat || {}, s = T.summary || {};
@@ -462,9 +523,9 @@ function renderThreat() {
   $('#th-ai-wrap').hidden = !ai.total;
   $('#th-ai').innerHTML = `<div class="minis">${[[ai.total, '總數'], ...Object.entries(bs).map(([k, v]) => [v, k]), [sv.critical, 'Critical'], [sv.high, 'High'], [sv.medium, 'Medium']].filter(x => x[0] != null).map(([v, l]) => `<div class="mini"><b>${fmtN(v)}</b><span>${esc(l)}</span></div>`).join('')}</div><p class="muted">受影響最多的框架</p><div class="hbars" id="th-aifw"></div>`;
   hbars($('#th-aifw'), (ai.top_frameworks || []).slice(0, 5).map(f => [f.name, +f.count || 0]));
-  const nm = T.netmon || {}, inf = [...(nm.infra || []), ...(nm.outages || [])], oev = nm.events || [];
+  const nm = T.netmon || {}, inf = [...(nm.infra || []), ...(nm.outages || [])].filter((x, i, a) => a.findIndex(y => (y.key || y.service) === (x.key || x.service)) === i), oev = nm.events || [];
   $('#th-net-wrap').hidden = !inf.length && !oev.length;
-  $('#th-net').innerHTML = `<div class="minis">${inf.map(x => `<div class="mini"><b class="${x.severity ? 'warn' : ''}">${x.severity ? '⚠' : '✓'} ${esc(x.service)}</b><span>${esc(x.description || x.indicator || '')}</span></div>`).join('')}</div>
+  $('#th-net').innerHTML = `<div class="minis">${inf.map(x => `<div class="mini"><b>${x.severity ? '⚠' : '✓'} ${x.url && /^https?:/.test(x.url) ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.service)}</a>` : esc(x.service)}</b><span>${esc(x.description || x.indicator || '')}</span>${(x.incidents || []).slice(0, 3).map(i => `<span class="src">· ${i.shortlink && /^https?:/.test(i.shortlink) ? `<a href="${esc(i.shortlink)}" target="_blank" rel="noopener">${esc(i.name)}</a>` : esc(i.name)}</span>`).join('')}</div>`).join('')}</div>
     <ol class="list">${oev.slice(0, 8).map(e => `<li>${e.url && /^https?:/.test(e.url) ? `<a href="${esc(e.url)}" target="_blank" rel="noopener">${esc(e.name || e.code)}</a>` : esc(e.name || e.code)}${e.is_taiwan ? ' <span class="tag kev">台灣</span>' : ''}<small>${esc(String(e.start || '').replace('T', ' ').slice(0, 16))} · ${esc(e.datasource || '')} · 約 ${Math.round((e.duration_s || 0) / 60)} 分鐘 · IODA</small></li>`).join('') || '<li class="muted">近 7 日無網路中斷事件</li>'}</ol>`;
   renderThreatList();
 }
@@ -477,8 +538,8 @@ function renderThreatList() {
   $('#th-body').innerHTML = `<p class="muted">共 ${fmtN(f.length)} 件（近 30 日累積）· MISP 事件頁需 ICSDA 協會帳號，事件內容由 ICSDA 彙整，非權威來源，請以各原始通報為準。</p>` + (pg.map(e => {
     const d = String(e.time || '').slice(0, 10), hd = d !== last ? `<h3 class="tgroup">${esc(d)}</h3>` : ''; last = d;
     const rk = TRISK[e.risk] || TRISK.undefined, cves = [...new Set(String(e.type).toUpperCase().match(/CVE-\d{4}-\d{4,7}/g) || [])];
-    const links = [e.misp_url && /^https?:/.test(e.misp_url) ? `<a href="${esc(e.misp_url)}" target="_blank" rel="noopener">MISP #${esc(e.event_id)}</a>` : '', ...(e.external_urls || []).map(u => `<a href="${esc(safeUrl(u))}" target="_blank" rel="noopener">${esc(ext(u))}</a>`), ...cves.filter(x => CV.has(x)).map(x => `<a href="#cve-${esc(x)}">${esc(x)}</a>`)].filter(Boolean).join('');
-    return hd + `<div class="tev"><div><span class="sev ${rk[1]}">${rk[0]}</span></div><div><div class="dh"><span class="tag">${esc(e.category || '其他')}</span>${e.is_tw || e.is_tw_victim ? '<span class="tag kev">台灣相關</span>' : ''}${e.status ? `<span class="tag">${esc(e.status)}</span>` : ''}</div><h3>${esc(e.type)}</h3>${links ? `<p class="src">${links}</p>` : ''}</div></div>`;
+    const links = [e.misp_url && /^https?:/.test(e.misp_url) ? `<a href="${esc(e.misp_url)}" target="_blank" rel="noopener">MISP #${esc(e.event_id)}（需協會帳號）</a>` : '', ...(e.external_urls || []).map(u => `<a href="${esc(safeUrl(u))}" target="_blank" rel="noopener">${esc(srcLabel(u))}</a>`), ...derived(e).map(([l, u]) => `<a href="${esc(u)}" ${u[0] === '#' ? '' : 'target="_blank" rel="noopener"'}>${esc(l)}</a>`)].filter(Boolean).join('');
+    return hd + `<div class="tev"><div><span class="sev ${rk[1]}">${rk[0]}</span></div><div><div class="dh"><span class="tag">${esc(e.category || '其他')}</span>${e.is_tw || e.is_tw_victim ? '<span class="tag kev">台灣相關</span>' : ''}${e.status ? `<span class="tag">${esc(e.status)}</span>` : ''}</div><h3>${esc(e.type)}</h3>${links ? `<p class="src">相關連結：${links}</p>` : ''}</div></div>`;
   }).join('') || '<p class="empty">沒有符合的事件。</p>');
   pager($('#th-pager'), f.length, S.thPage, p => { S.thPage = p; renderThreatList(); });
 }

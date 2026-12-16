@@ -36,31 +36,45 @@
   <section id="loading" class="band"><p class="muted" id="ltext">正在載入情資資料…</p><div class="prog"><i id="lbar"></i></div></section>
 
   <section class="view" id="v-overview" hidden>
-    <div class="hero band">
-      <div class="hero-txt">
-        <h1 id="h-title">已遭利用漏洞持續增加</h1>
-        <p id="h-sub" class="lead"></p>
-        <div class="kpis" id="kpis"></div>
-      </div>
-      <figure class="chart" aria-labelledby="ch-cap">
-        <figcaption id="ch-cap">CISA KEV 每月新增遭利用漏洞數</figcaption>
+    <div class="band ovhead">
+      <div><h1 id="h-title">資安情資總覽</h1><p id="h-sub" class="lead"></p></div>
+      <p class="upd" id="o-upd"></p>
+    </div>
+    <div class="band"><div class="okpis" id="kpis"></div></div>
+    <div class="band grid2 ovrow">
+      <figure class="chart panel" aria-labelledby="ch-cap">
+        <figcaption id="ch-cap">CISA KEV 每月新增遭利用漏洞數<small class="muted">　紅色＝曾被勒索軟體利用</small></figcaption>
         <svg id="trend" role="img" aria-label="每月新增遭利用漏洞數長條圖"></svg>
       </figure>
+      <section class="panel"><h2>近 30 日威脅事件（ICSDA MISP）</h2><p class="muted" id="o-th-sub"></p><div class="mchart dchart" id="o-th-trend"></div><a class="more" href="#threat">威脅情報儀表板 →</a></section>
     </div>
-    <div class="band grid3">
-      <section><h2>最新列入 KEV</h2><ol class="list" id="o-kev"></ol><a class="more" href="#cves">查看全部漏洞 →</a></section>
-      <section><h2>最新資安新聞</h2><ol class="list" id="o-news"></ol><a class="more" href="#news">更多新聞 →</a></section>
-      <section><h2>遭利用最多的廠商</h2><div id="o-vendors" class="hbars"></div></section>
+    <div class="band grid3 ovrow">
+      <section class="panel"><h2>威脅類型分布</h2><div id="o-th-types" class="hbars"></div></section>
+      <section class="panel"><h2>攻擊來源國家／地區</h2><div id="o-th-src" class="hbars"></div></section>
+      <section class="panel"><h2 id="o-tl-h">台灣資安事件（每月）</h2><div class="mchart" id="o-tl-chart"></div><a class="more" href="#timeline">事件時間軸 →</a></section>
+    </div>
+    <div class="band grid3 ovrow">
+      <section class="panel"><h2>最新列入 KEV</h2><ol class="list" id="o-kev"></ol><a class="more" href="#cves">查看全部漏洞 →</a></section>
+      <section class="panel"><h2 id="o-daily-h">今日資安日報</h2><ol class="list" id="o-daily"></ol><a class="more" href="#daily">完整日報 →</a></section>
+      <section class="panel"><h2>最新台灣資安事件</h2><ol class="list" id="o-tl"></ol><a class="more" href="#timeline">更多事件 →</a></section>
+    </div>
+    <div class="band grid3 ovrow">
+      <section class="panel"><h2>最新高風險威脅事件</h2><ol class="list" id="o-th"></ol><a class="more" href="#threat">更多威脅事件 →</a></section>
+      <section class="panel"><h2>最新資安新聞</h2><ol class="list" id="o-news"></ol><a class="more" href="#news">更多新聞 →</a></section>
+      <section class="panel"><h2>最新 CTI 報告</h2><ol class="list" id="o-cti"></ol><a class="more" href="#cti">更多報告 →</a></section>
     </div>
     <div class="band alt">
       <h2>研究員技術分析報告</h2>
       <p class="muted">攻擊手法、漏洞原理、利用方式與程式碼分析；其餘漏洞依 CWE 類型提供自動分析。</p>
       <div class="cards" id="o-writeups"></div>
     </div>
-    <div class="band grid3">
-      <section><h2>今日資安日報</h2><ol class="list" id="o-daily"></ol><a class="more" href="#daily">完整日報 →</a></section>
-      <section><h2>最新 CTI 報告</h2><ol class="list" id="o-cti"></ol><a class="more" href="#cti">更多報告 →</a></section>
-      <section><h2>最常見的弱點類型（CWE）</h2><div id="o-cwe" class="hbars"></div></section>
+    <div class="band grid3 ovrow">
+      <section class="panel"><h2>遭利用最多的廠商</h2><div id="o-vendors" class="hbars"></div></section>
+      <section class="panel"><h2>最常見的弱點類型（CWE）</h2><div id="o-cwe" class="hbars"></div></section>
+      <section class="panel"><h2>台灣事件受害產業</h2><div id="o-tl-sec" class="hbars"></div></section>
+    </div>
+    <div class="band">
+      <section class="panel"><h2>資料更新狀態</h2><p class="muted">所有資料每日台北時間 07:13 自動更新，並同時檢查既有資料是否被來源修改。</p><div class="tablewrap"><table class="stack" id="o-src"><thead><tr><th>資料集</th><th>筆數</th><th>最近更新</th><th>本次新增／更新</th><th>來源狀態</th></tr></thead><tbody></tbody></table></div></section>
     </div>
   </section>
 
@@ -84,7 +98,7 @@
   </section>
 
   <section class="view band" id="v-daily" hidden>
-    <div class="vhead"><h1>每日資安日報</h1><p class="muted">每日早上 7:00 匯入 ICSDA 資安漏洞與個資外洩日報的焦點新聞，附原始新聞來源。</p></div>
+    <div class="vhead"><h1>每日資安日報</h1><p class="muted">每日台北時間 07:13 匯入 ICSDA 資安漏洞與個資外洩日報的焦點新聞，附原始新聞來源。</p></div>
     <div class="filters"><select id="d-risk" aria-label="風險等級"><option value="">全部風險等級</option><option value="高危">高危</option><option value="中危">中危</option><option value="低危">低危</option></select></div>
     <div class="dwrap"><nav class="dates" id="d-dates" aria-label="日報日期"></nav><div id="d-body"></div></div>
   </section>
@@ -170,7 +184,7 @@
           <li><b>威脅組織</b>：MITRE ATT&amp;CK Groups。</li>
         </ul>
         <h2>更新排程</h2>
-        <p>GitHub Actions 每日台北時間早上 7:00 執行更新腳本（配合 ICSDA 更新時間），抓取最新資料並重新部署網站。</p>
+        <p>GitHub Actions 每日台北時間 07:13 執行更新腳本，抓取最新資料，並重新檢查既有資料（CVE.org 異動、日報與時間軸修訂、新聞與 CTI 內容變更、威脅情報事件狀態），再重新部署網站。</p>
       </section>
       <section><h2>最近一次來源抓取狀態</h2><div class="tablewrap"><table id="ab-feeds"><thead><tr><th>來源</th><th>狀態</th><th>新增</th></tr></thead><tbody></tbody></table></div></section>
     </div>
