@@ -242,3 +242,21 @@ td.cid a{text-decoration:none}
 .tle>div{padding-left:14px}
 .tle h3{margin:0 0 4px;font:600 17px/1.4 var(--f-body)}
 .tle p{margin:6px 0 0;font-size:15px}
+
+/* threat intel */
+.dchart{grid-template-columns:repeat(30,minmax(0,1fr));gap:3px;height:170px}
+.dchart .mc .mb{width:80%}
+.dchart .mc small{font-size:11px;height:1.5em;line-height:1.5em;white-space:nowrap;overflow:visible}
+.dchart .mc b{font-size:10px}
+.th-grid{margin:8px 0 12px}
+.th-grid>section{min-width:0}
+.chk{display:flex;align-items:center;gap:6px;height:44px;font-size:15px;color:var(--ink)}
+.filters .chk input,.chk input{flex:none;width:18px;height:18px;padding:0}
+.minis{display:grid;grid-template-columns:repeat(auto-fit,minmax(7.5em,1fr));gap:8px;margin-bottom:10px}
+.mini{border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.mini b{display:block;font:600 20px/1.2 var(--f-head)}
+.mini span{font-size:13px;color:var(--mute)}
+.tgroup{font:600 17px var(--f-head);margin:20px 0 6px}
+.tev{display:grid;grid-template-columns:5.2em minmax(0,1fr);gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.tev h3{margin:4px 0 2px;font:500 15.5px/1.45 var(--f-body);overflow-wrap:anywhere}
+.tev .src a{margin-inline-end:10px}
