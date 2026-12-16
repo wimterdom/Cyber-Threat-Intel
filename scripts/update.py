@@ -197,6 +197,25 @@ def enrich(cves, force=False):
     return len(todo)
 
 
+DELTALOG = "https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/deltaLog.json"
+
+
+def recheck_updated_cves(cves, since):
+    """CVE.org 的 deltaLog（近 30 天異動）：已收錄、且在 since 之後被更新過的 CVE 重新抓取（CVSS、CWE、受影響版本、參考連結可能有變）。"""
+    d = json.loads(get(DELTALOG, timeout=90))
+    ids = set()
+    for ch in d:
+        if ch.get("fetchTime", "") < since:
+            continue
+        for x in ch.get("updated", []) + ch.get("new", []):
+            if x.get("cveId") in cves:
+                ids.add(x["cveId"])
+    for cid in ids:
+        cves[cid].pop("enriched", None)
+    log(f"CVE.org 已更新的既有 CVE：{len(ids)} 筆")
+    return len(ids)
+
+
 def nvd_recent(cves, days=3):
     """NVD API 2.0：近 days 天發布、CVSS v3 為 CRITICAL 的漏洞。"""
     end = dt.datetime.now(dt.timezone.utc)
@@ -308,7 +327,7 @@ def fetch_feeds(kind, feeds, existing, status):
             if fd.get("max"):
                 items = items[: fd["max"]]
             kw = fd.get("keywords")
-            n = 0
+            n = upd = 0
             for it in items:
                 if not it["url"] or not it["title"]:
                     continue
@@ -319,10 +338,13 @@ def fetch_feeds(kind, feeds, existing, status):
                        "cves": sorted(set(CVE_RE.findall(text)))[:10], "auto": 1}
                 if kind == "news":
                     rec["region"] = fd.get("region", "國際")
-                if it["url"] not in by_url:
+                old = by_url.get(it["url"])
+                if old is None:
                     n += 1
-                by_url[it["url"]] = {**by_url.get(it["url"], {}), **rec}
-            status.append({"feed": fd["name"], "ok": True, "items": len(items), "new": n})
+                elif any(old.get(k) != rec.get(k) for k in ("title", "summary", "date")):
+                    upd += 1      # 來源修改過標題、摘要或日期的既有項目，以最新內容覆蓋
+                by_url[it["url"]] = {**(old or {}), **rec}
+            status.append({"feed": fd["name"], "ok": True, "items": len(items), "new": n, "updated": upd})
             log(f"[{kind}] {fd['name']}: {len(items)} 則（新增 {n}）")
         except Exception as e:
             status.append({"feed": fd["name"], "ok": False, "error": str(e)[:160]})
@@ -397,17 +419,20 @@ def fetch_icsda_daily(existing, status):
     try:
         cats = json.loads(get_icsda(f"{ICSDA}/wp-json/wp/v2/categories?slug=security-news"))
         cid = cats[0]["id"]
-        posts = json.loads(get_icsda(f"{ICSDA}/wp-json/wp/v2/posts?categories={cid}&per_page=20&_fields=date,link,title,content"))
-        n = 0
+        posts = json.loads(get_icsda(f"{ICSDA}/wp-json/wp/v2/posts?categories={cid}&per_page=100&_fields=date,link,title,content"))
+        n = upd = 0
         for p in posts:
             date = p["date"][:10]
             items = parse_daily_post(p["content"]["rendered"])
             if not items:
                 continue
-            if date not in by_date or len(items) >= len(by_date[date].get("items", [])):
-                n += date not in by_date
-                by_date[date] = {"date": date, "title": strip_html(p["title"]["rendered"]), "url": p["link"], "items": items}
-        status.append({"feed": "ICSDA 每日資安日報", "ok": True, "items": len(posts), "new": n})
+            rec = {"date": date, "title": strip_html(p["title"]["rendered"]), "url": p["link"], "items": items}
+            if date not in by_date:
+                n += 1
+            elif by_date[date] != rec:
+                upd += 1          # 來源已修改的既有日報，以最新內容取代
+            by_date[date] = rec
+        status.append({"feed": "ICSDA 每日資安日報", "ok": True, "items": len(posts), "new": n, "updated": upd})
     except Exception as e:
         status.append({"feed": "ICSDA 每日資安日報", "ok": False, "error": str(e)[:160]})
         log(f"ICSDA 日報失敗：{e}")
@@ -431,10 +456,8 @@ def fetch_icsda_timeline(existing, status):
     years = {y["year"]: y for y in existing.get("years", [])} if isinstance(existing, dict) else {}
     sectors = existing.get("sectors", {}) if isinstance(existing, dict) else {}
     this = dt.date.today().year
-    ok = 0
-    for y in range(SINCE_YEAR, this + 1):
-        if y in years and y < this - 1:
-            continue        # 舊年度不再變動
+    ok = upd = 0
+    for y in range(SINCE_YEAR, this + 1):       # 每次都重抓所有年度，來源修改過的舊事件也會更新
         data = None
         for url in (f"{ICSDA}/wp-json/wp/v2/pages?slug=tw-incidents-{y}&_fields=content", f"{ICSDA}/tw-incidents-{y}/"):
             try:
@@ -456,9 +479,12 @@ def fetch_icsda_timeline(existing, status):
         evs = []
         for e in data.get("events", []):
             evs.append(_unent({k: e[k] for k in ("d", "org", "sub", "st", "sec", "sum", "src", "aff", "mops", "note", "chain", "lab") if k in e}))
+        old = years.get(y, {}).get("events")
+        if old is not None and old != evs:
+            upd += 1
         years[y] = {"year": y, "generated": data.get("generated", ""), "url": f"{ICSDA}/tw-incidents-{y}/", "events": evs}
         ok += 1
-    status.append({"feed": "ICSDA 台灣資安事件時間軸", "ok": ok > 0, "new": ok, **({} if ok else {"error": "無法取得時間軸資料"})})
+    status.append({"feed": "ICSDA 台灣資安事件時間軸", "ok": ok > 0, "new": ok, "updated": upd, **({} if ok else {"error": "無法取得時間軸資料"})})
     return {"sectors": sectors, "years": sorted(years.values(), key=lambda y: y["year"], reverse=True)}
 
 
@@ -479,13 +505,16 @@ def fetch_icsda_threat(existing, status):
             raise ValueError("儀表板回應格式不符")
         d = _unent(d)
         evs = {e["event_id"]: e for e in out.get("events", []) if e.get("event_id")}
-        new = 0
+        new = upd = 0
         for t in d.get("recent_threats") or []:
             if not isinstance(t, dict) or not t.get("event_id") or t.get("is_feed_dump"):
                 continue
             e = {k: t[k] for k in THREAT_EV_KEYS if k in t}
-            e["external_urls"] = [u for u in (e.get("external_urls") or []) if isinstance(u, str) and u.startswith("http")][:6]
-            new += e["event_id"] not in evs
+            e["external_urls"] = list(dict.fromkeys(u for u in (e.get("external_urls") or []) if isinstance(u, str) and u.startswith("http")))[:20]
+            if e["event_id"] not in evs:
+                new += 1
+            elif evs[e["event_id"]] != e:
+                upd += 1          # 來源更新了既有事件（風險、狀態、連結等）
             evs[e["event_id"]] = e
         cutoff = (dt.date.today() - dt.timedelta(days=THREAT_KEEP_DAYS)).isoformat()
         keep = sorted((e for e in evs.values() if str(e.get("time", ""))[:10] >= cutoff),
@@ -498,7 +527,7 @@ def fetch_icsda_threat(existing, status):
         for k in ("ioc_types", "industries", "malware_families", "apt_activities"):
             if d.get(k):
                 out[k] = d[k]
-        status.append({"feed": "ICSDA 威脅情報儀表板", "ok": True, "items": len(d.get("recent_threats") or []), "new": new})
+        status.append({"feed": "ICSDA 威脅情報儀表板", "ok": True, "items": len(d.get("recent_threats") or []), "new": new, "updated": upd})
     except Exception as e:
         status.append({"feed": "ICSDA 威脅情報儀表板", "ok": False, "error": str(e)[:160]})
         log(f"ICSDA 威脅情報失敗：{e}")
@@ -636,6 +665,16 @@ def main():
         except Exception as e:
             status.append({"feed": "NVD API（近 3 日 Critical）", "ok": False, "error": str(e)[:160]})
             log(f"NVD 失敗：{e}")
+    n_re = 0
+    try:
+        since = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=3)).strftime("%Y-%m-%dT%H:%M:%S")
+        since = min(since, meta.get("cve_rechecked", since))
+        n_re = recheck_updated_cves(cves, since)
+        status.append({"feed": "CVE.org 既有漏洞異動重抓", "ok": True, "new": 0, "updated": n_re})
+        meta["cve_rechecked"] = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
+    except Exception as e:
+        status.append({"feed": "CVE.org 既有漏洞異動重抓", "ok": False, "error": str(e)[:160]})
+        log(f"deltaLog 失敗：{e}")
     enrich(cves, a.reenrich)
     keep = [r for r in cves.values() if (r.get("kev", {}).get("added") or r.get("pub") or "0") >= str(SINCE_YEAR)]
     keep.sort(key=lambda r: (r.get("kev", {}).get("added") or r.get("pub") or ""), reverse=True)
@@ -661,7 +700,7 @@ def main():
         "actors": len(load("actors.json", [])), "writeups": n_w,
         "daily": len(load("daily.json", [])), "timeline": sum(len(y["events"]) for y in load("timeline.json", {}).get("years", [])),
         "threat": len(load("threat.json", {}).get("events", []))},
-        "last_run": {"new_kev": new_kev, "new_nvd": new_nvd, "ai_writeups": n_ai}})
+        "last_run": {"new_kev": new_kev, "new_nvd": new_nvd, "cve_rechecked": n_re, "ai_writeups": n_ai}})
     if status:
         meta["feeds"] = status
     save("meta.json", meta)
