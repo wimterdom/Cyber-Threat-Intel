@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>資安情資中心</title>
-<meta name="claude:search" content="資安情資網站：可搜尋與瀏覽 CISA KEV 已遭利用漏洞、CVE 詳細資料、研究員角度的漏洞技術分析報告、每日資安日報、台灣資安事件時間軸、國內外資安新聞、CTI 威脅情資報告與 MITRE ATT&CK 威脅組織。鈷藍標題列搭配白色與深色主題，可切換日夜模式。類似漏洞資料庫與威脅情資入口網站。">
+<meta name="claude:search" content="資安情資網站：可搜尋與瀏覽 CISA KEV 已遭利用漏洞、CVE 詳細資料、研究員角度的漏洞技術分析報告、每日資安日報、台灣資安事件時間軸、威脅情報儀表板、國內外資安新聞、CTI 威脅情資報告與 MITRE ATT&CK 威脅組織。鈷藍標題列搭配白色與深色主題，可切換日夜模式。類似漏洞資料庫與威脅情資入口網站。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@400&display=swap">
@@ -24,6 +24,7 @@
     <a href="#writeups" data-v="writeups">技術分析報告</a>
     <a href="#daily" data-v="daily">每日資安日報</a>
     <a href="#timeline" data-v="timeline">台灣資安事件</a>
+    <a href="#threat" data-v="threat">威脅情報</a>
     <a href="#news" data-v="news">資安新聞</a>
     <a href="#cti" data-v="cti">CTI 報告</a>
     <a href="#actors" data-v="actors">威脅組織</a>
@@ -101,6 +102,29 @@
     <div id="tl-body"></div>
   </section>
 
+  <section class="view band" id="v-threat" hidden>
+    <div class="vhead"><h1>威脅情報儀表板</h1><p class="muted" id="th-sub">每日台北時間 07:13 匯入 ICSDA 威脅情報儀表板（MISP 情資平台）的統計與最新威脅事件。</p></div>
+    <div class="kpis kpis4" id="th-kpi"></div>
+    <section><h2>近 30 日威脅事件趨勢</h2><p class="muted" id="th-trend-sub"></p><div class="mchart dchart" id="th-trend" aria-label="每日威脅事件數"></div></section>
+    <div class="grid2 th-grid">
+      <section><h2>威脅類型分布</h2><div id="th-types" class="hbars"></div></section>
+      <section><h2>攻擊來源國家／地區</h2><div id="th-src" class="hbars"></div></section>
+      <section id="th-extra-wrap" hidden><h2 id="th-extra-h">IOC 指標類型</h2><div id="th-extra" class="hbars"></div></section>
+      <section id="th-dw-wrap"><h2>暗網情資</h2><div id="th-dw"></div></section>
+      <section id="th-ai-wrap"><h2>AI／ML 威脅</h2><div id="th-ai"></div></section>
+      <section id="th-net-wrap"><h2>全球網路事件</h2><div id="th-net"></div></section>
+    </div>
+    <section><h2>最新威脅事件</h2>
+      <div class="filters">
+        <input id="th-q" type="search" placeholder="搜尋事件標題或 CVE" aria-label="搜尋威脅事件">
+        <select id="th-cat" aria-label="事件類型"><option value="">全部類型</option></select>
+        <select id="th-risk" aria-label="風險等級"><option value="">全部風險</option><option value="high">高風險</option><option value="medium">中風險</option><option value="low">低風險</option><option value="undefined">未分級</option></select>
+        <label class="chk"><input type="checkbox" id="th-tw"> 只看台灣相關</label>
+      </div>
+      <div id="th-body"></div><nav class="pager" id="th-pager" aria-label="分頁"></nav>
+    </section>
+  </section>
+
   <section class="view band" id="v-news" hidden>
     <div class="vhead"><h1>資安新聞</h1><p class="muted" id="n-count"></p></div>
     <div class="filters">
@@ -140,6 +164,7 @@
           <li><b>漏洞資料庫</b>：每個漏洞的簡介、嚴重程度（CVSS 向量解讀、CISA SSVC）、影響產品與版本、官方修補狀態、偵測與緩解。</li>
           <li><b>技術分析報告</b>：從底層與程式碼分析漏洞原理；尚無專屬報告的漏洞依 CWE 類型提供原理說明並清楚標示。</li>
           <li><b>每日資安日報、台灣資安事件時間軸</b>：每日匯入 ICSDA（icsda.org.tw）整理的內容，並保留原始新聞與公開資訊觀測站連結。</li>
+          <li><b>威脅情報</b>：每日台北時間 07:13 匯入 ICSDA 威脅情報儀表板（MISP 情資平台）的事件統計、攻擊來源、暗網、AI／ML 威脅與網路事件，事件清單累積保留近 30 天。</li>
           <li><b>新聞</b>：CISA、TWCERT/CC、NCSC、JPCERT/CC、MSRC 等權威機構；iThome、The Hacker News、BleepingComputer 等媒體標示為「非權威來源」。</li>
           <li><b>CTI 報告</b>：Mandiant、Unit 42、Talos、Microsoft、Check Point、ESET、Kaspersky、Trend Micro 研究單位與政府聯合通報。</li>
           <li><b>威脅組織</b>：MITRE ATT&amp;CK Groups。</li>

@@ -462,6 +462,55 @@ def fetch_icsda_timeline(existing, status):
     return {"sectors": sectors, "years": sorted(years.values(), key=lambda y: y["year"], reverse=True)}
 
 
+# ---------------------------------------------------------------- ICSDA 威脅情報儀表板
+THREAT_PAGE = ICSDA + "/%e5%a8%81%e8%84%85%e6%83%85%e5%a0%b1%e5%84%80%e8%a1%a8%e6%9d%bf/"
+THREAT_KEEP_DAYS = 30
+THREAT_EV_KEYS = ("event_id", "time", "type", "category", "risk", "status", "is_tw", "is_tw_victim", "misp_url", "external_urls", "updated_ts")
+
+
+def fetch_icsda_threat(existing, status):
+    """ICSDA 威脅情報儀表板（MISP）：頁面以 /wp-json/misp/v1/stats/dashboard 載入資料，網路監測另走 /wp-json/icsda/v1/netmon。
+    儀表板只給當下快照，事件清單以 event_id 合併累積，保留近 30 天。"""
+    out = dict(existing) if isinstance(existing, dict) else {}
+    try:
+        raw = json.loads(get_icsda(f"{ICSDA}/wp-json/misp/v1/stats/dashboard", timeout=60))
+        d = raw.get("data") if isinstance(raw, dict) else None
+        if not isinstance(d, dict) or not isinstance(d.get("summary"), dict):
+            raise ValueError("儀表板回應格式不符")
+        d = _unent(d)
+        evs = {e["event_id"]: e for e in out.get("events", []) if e.get("event_id")}
+        new = 0
+        for t in d.get("recent_threats") or []:
+            if not isinstance(t, dict) or not t.get("event_id") or t.get("is_feed_dump"):
+                continue
+            e = {k: t[k] for k in THREAT_EV_KEYS if k in t}
+            e["external_urls"] = [u for u in (e.get("external_urls") or []) if isinstance(u, str) and u.startswith("http")][:6]
+            new += e["event_id"] not in evs
+            evs[e["event_id"]] = e
+        cutoff = (dt.date.today() - dt.timedelta(days=THREAT_KEEP_DAYS)).isoformat()
+        keep = sorted((e for e in evs.values() if str(e.get("time", ""))[:10] >= cutoff),
+                      key=lambda e: (str(e.get("time", "")), e.get("updated_ts") or 0, e["event_id"]), reverse=True)
+        now = dt.datetime.now(dt.timezone(dt.timedelta(hours=8)))
+        out.update({"fetched": now.strftime("%Y-%m-%d %H:%M"), "url": THREAT_PAGE,
+                    "summary": d.get("summary", {}), "threat_types": d.get("threat_types") or {}, "trend": d.get("trend") or {},
+                    "attack_sources": d.get("attack_sources") or [], "darkweb": d.get("darkweb_leaks") or {},
+                    "ai": d.get("ai_threats") or {}, "events": keep[:1500]})
+        for k in ("ioc_types", "industries", "malware_families", "apt_activities"):
+            if d.get(k):
+                out[k] = d[k]
+        status.append({"feed": "ICSDA 威脅情報儀表板", "ok": True, "items": len(d.get("recent_threats") or []), "new": new})
+    except Exception as e:
+        status.append({"feed": "ICSDA 威脅情報儀表板", "ok": False, "error": str(e)[:160]})
+        log(f"ICSDA 威脅情報失敗：{e}")
+    try:
+        nm = _unent(json.loads(get_icsda(f"{ICSDA}/wp-json/icsda/v1/netmon")))
+        if isinstance(nm, dict) and "summary" in nm:
+            out["netmon"] = {k: nm.get(k) for k in ("summary", "infra", "outages", "events", "cables", "_received_at")}
+    except Exception as e:
+        log(f"ICSDA 網路監測失敗：{e}")
+    return out
+
+
 # ---------------------------------------------------------------- AI 技術報告（選用）
 AI_SYSTEM = """你是資深漏洞研究員，以繁體中文（台灣用語）撰寫漏洞「技術報告」，讀者是想理解漏洞為什麼會發生、如何被觸發的研究員。
 網站另有漏洞資料庫頁面負責：漏洞介紹、嚴重程度、受影響版本、修補狀態、一般偵測與緩解，報告中不要重複，嚴重程度與版本最多一行帶過。
@@ -561,10 +610,21 @@ def main():
     ap.add_argument("--kev-url")
     ap.add_argument("--reenrich", action="store_true")
     ap.add_argument("--ai-limit", type=int, default=int(os.environ.get("AI_WRITEUP_LIMIT", "5")))
+    ap.add_argument("--only", choices=["threat"], default=os.environ.get("UPDATE_ONLY") or None,
+                    help="只更新指定項目（threat＝ICSDA 威脅情報儀表板）")
     a = ap.parse_args()
 
     meta = load("meta.json", {})
     status = []
+    if a.only == "threat":
+        th = fetch_icsda_threat(load("threat.json", {}), status)
+        save("threat.json", th)
+        meta.setdefault("counts", {})["threat"] = len(th.get("events", []))
+        meta["threat_updated"] = th.get("fetched", "")
+        meta["feeds"] = [f for f in meta.get("feeds", []) if f.get("feed") != status[0]["feed"]] + status
+        save("meta.json", meta)
+        log(json.dumps(status, ensure_ascii=False))
+        return
     cves = {r["id"]: r for r in load("cves.json", [])}
     new_kev = update_kev(cves, a.kev_url)
     add_extra(cves)
@@ -589,6 +649,9 @@ def main():
     if not a.skip_feeds:
         save("daily.json", fetch_icsda_daily(load("daily.json", []), status))
         save("timeline.json", fetch_icsda_timeline(load("timeline.json", {}), status))
+        th = fetch_icsda_threat(load("threat.json", {}), status)
+        save("threat.json", th)
+        meta["threat_updated"] = th.get("fetched", meta.get("threat_updated", ""))
 
     n_ai = ai_writeups({r["id"]: r for r in keep}, a.ai_limit)
     n_w = compile_writeups()
@@ -596,7 +659,8 @@ def main():
     meta.update({"updated": now.strftime("%Y-%m-%d %H:%M"), "tz": "Asia/Taipei", "counts": {
         "cves": len(keep), "news": len(load("news.json", [])), "cti": len(load("cti.json", [])),
         "actors": len(load("actors.json", [])), "writeups": n_w,
-        "daily": len(load("daily.json", [])), "timeline": sum(len(y["events"]) for y in load("timeline.json", {}).get("years", []))},
+        "daily": len(load("daily.json", [])), "timeline": sum(len(y["events"]) for y in load("timeline.json", {}).get("years", [])),
+        "threat": len(load("threat.json", {}).get("events", []))},
         "last_run": {"new_kev": new_kev, "new_nvd": new_nvd, "ai_writeups": n_ai}})
     if status:
         meta["feeds"] = status

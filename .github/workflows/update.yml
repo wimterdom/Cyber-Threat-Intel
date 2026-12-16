@@ -8,7 +8,13 @@ on:
     - cron: "23 2 * * *"      # 台北 10:23 備援
     - cron: "43 4 * * *"      # 台北 12:43 備援
     - cron: "13 7 * * *"      # 台北 15:13 備援
+    - cron: "13 23 * * *"     # 台北 07:13：只更新 ICSDA 威脅情報儀表板
   workflow_dispatch:          # 可在 Actions 頁面手動執行
+    inputs:
+      only:
+        description: "只更新指定項目（留空＝全部；threat＝威脅情報）"
+        required: false
+        default: ""
   push:
     branches: [main]
 
@@ -34,6 +40,7 @@ jobs:
       - name: 安裝 AI 報告套件（僅在設定 ANTHROPIC_API_KEY 時使用）
         run: pip install --quiet anthropic
       - name: 更新 MITRE ATT&CK 威脅組織
+        if: github.event.schedule != '13 23 * * *' && inputs.only != 'threat'
         run: python scripts/build_actors.py || echo "ATT&CK 更新失敗，沿用舊資料"
       - name: 抓取 KEV、CVE、NVD、新聞與 CTI
         env:
@@ -41,6 +48,8 @@ jobs:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
           AI_WRITEUP_LIMIT: ${{ vars.AI_WRITEUP_LIMIT || '5' }}
           WRITEUP_MODEL: ${{ vars.WRITEUP_MODEL || 'claude-opus-5-5' }}
+          # 07:13 的排程只抓威脅情報；手動執行時可在 inputs 選 threat
+          UPDATE_ONLY: ${{ (github.event.schedule == '13 23 * * *' || inputs.only == 'threat') && 'threat' || '' }}
         run: python scripts/update.py
       - name: 提交更新
         run: |
