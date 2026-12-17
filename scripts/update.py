@@ -639,18 +639,30 @@ def main():
     ap.add_argument("--kev-url")
     ap.add_argument("--reenrich", action="store_true")
     ap.add_argument("--ai-limit", type=int, default=int(os.environ.get("AI_WRITEUP_LIMIT", "5")))
-    ap.add_argument("--only", choices=["threat"], default=os.environ.get("UPDATE_ONLY") or None,
-                    help="只更新指定項目（threat＝ICSDA 威脅情報儀表板）")
+    ap.add_argument("--only", choices=["threat", "icsda"], default=os.environ.get("UPDATE_ONLY") or None,
+                    help="只更新指定項目（threat＝ICSDA 威脅情報儀表板；icsda＝ICSDA 日報、台灣資安事件時間軸與威脅情報）")
     a = ap.parse_args()
 
     meta = load("meta.json", {})
     status = []
-    if a.only == "threat":
+    if a.only in ("threat", "icsda"):
+        # ICSDA 時間軸一天會重新產生好幾次（實測約 08:20、12:20、23:20 台北），
+        # 07:13 的完整更新只抓得到前一晚的版本，所以白天另外補抓 ICSDA 三項來源。
+        counts = meta.setdefault("counts", {})
+        if a.only == "icsda":
+            daily = fetch_icsda_daily(load("daily.json", []), status)
+            save("daily.json", daily)
+            counts["daily"] = len(daily)
+            tl = fetch_icsda_timeline(load("timeline.json", {}), status)
+            save("timeline.json", tl)
+            counts["timeline"] = sum(len(y["events"]) for y in tl.get("years", []))
         th = fetch_icsda_threat(load("threat.json", {}), status)
         save("threat.json", th)
-        meta.setdefault("counts", {})["threat"] = len(th.get("events", []))
+        counts["threat"] = len(th.get("events", []))
         meta["threat_updated"] = th.get("fetched", "")
-        meta["feeds"] = [f for f in meta.get("feeds", []) if f.get("feed") != status[0]["feed"]] + status
+        names = {f["feed"] for f in status}
+        meta["feeds"] = [f for f in meta.get("feeds", []) if f.get("feed") not in names] + status
+        meta["icsda_updated"] = dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).strftime("%Y-%m-%d %H:%M")
         save("meta.json", meta)
         log(json.dumps(status, ensure_ascii=False))
         return
