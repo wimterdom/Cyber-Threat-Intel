@@ -5,10 +5,13 @@ on:
     # 使用者指定：所有資料每日台北 07:13 更新（UTC 23:13）。
     # GitHub 排程常延遲數小時，另有 Claude 排程在 07:13 檢查，當日尚未執行就手動觸發。
     - cron: "13 23 * * *"
+    # ICSDA 台灣資安事件時間軸白天才重新產生（約 08:20、12:20、23:20 台北），07:13 只抓得到前一晚版本。
+    # 另於台北 08:43、12:43、18:43、23:43 只補抓 ICSDA（日報、時間軸、威脅情報），幾十秒即完成。
+    - cron: "43 0,4,10,15 * * *"
   workflow_dispatch:          # 可在 Actions 頁面手動執行
     inputs:
       only:
-        description: "只更新指定項目（留空＝全部；threat＝威脅情報）"
+        description: "只更新指定項目（留空＝全部；threat＝威脅情報；icsda＝ICSDA 日報、時間軸、威脅情報）"
         required: false
         default: ""
   push:
@@ -36,7 +39,7 @@ jobs:
       - name: 安裝 AI 報告套件（僅在設定 ANTHROPIC_API_KEY 時使用）
         run: pip install --quiet anthropic
       - name: 更新 MITRE ATT&CK 威脅組織
-        if: inputs.only != 'threat'
+        if: github.event.schedule != '43 0,4,10,15 * * *' && !inputs.only
         run: python scripts/build_actors.py || echo "ATT&CK 更新失敗，沿用舊資料"
       - name: 抓取 KEV、CVE、NVD、新聞與 CTI
         env:
@@ -44,8 +47,8 @@ jobs:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
           AI_WRITEUP_LIMIT: ${{ vars.AI_WRITEUP_LIMIT || '5' }}
           WRITEUP_MODEL: ${{ vars.WRITEUP_MODEL || 'claude-opus-5-5' }}
-          # 手動執行時可在 inputs 選 threat，只更新威脅情報
-          UPDATE_ONLY: ${{ inputs.only == 'threat' && 'threat' || '' }}
+          # 手動執行時可在 inputs 選 threat／icsda；白天的補抓排程只更新 ICSDA
+          UPDATE_ONLY: ${{ github.event.schedule == '43 0,4,10,15 * * *' && 'icsda' || inputs.only || '' }}
         run: python scripts/update.py
       - name: 提交更新
         run: |
